@@ -1,0 +1,47 @@
+import type { ModelKind } from "@/lib/models";
+
+export interface GenerationRequest {
+  /** The generation row id (used to build deterministic mock assets). */
+  id: string;
+  kind: ModelKind;
+  model: string;
+  prompt: string;
+  negativePrompt?: string | null;
+  params: Record<string, unknown>;
+}
+
+export interface ProviderSubmitResult {
+  providerJobId: string;
+}
+
+export interface ProviderAsset {
+  url: string;
+  posterUrl?: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  metadata?: Record<string, unknown>;
+}
+
+export type ProviderPollResult =
+  | { status: "processing" }
+  | { status: "succeeded"; asset: ProviderAsset }
+  | { status: "failed"; error: string };
+
+export interface AIProvider {
+  submit(req: GenerationRequest): Promise<ProviderSubmitResult>;
+  poll(req: GenerationRequest, providerJobId: string): Promise<ProviderPollResult>;
+}
+
+export function aspectRatioSize(
+  aspectRatio: string,
+  tier: "1K" | "2K" | "4K" = "1K",
+): { width: number; height: number } {
+  const longEdge = tier === "4K" ? 4096 : tier === "2K" ? 2048 : 1024;
+  const [w, h] = aspectRatio.split(":").map((n) => Number(n) || 1);
+  if (w >= h) {
+    return { width: longEdge, height: Math.round((longEdge * h) / w) };
+  }
+  return { width: Math.round((longEdge * w) / h), height: longEdge };
+}

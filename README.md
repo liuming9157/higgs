@@ -1,0 +1,146 @@
+# Higgs Studio
+
+An AI image & video generation studio inspired by Higgsfield — built with **Next.js 16**, **Better Auth**, **Drizzle ORM**, **Stripe**, **Resend**, and a custom **infinite canvas** + **asset library**.
+
+> This project is code-complete for the requested feature set. Per the brief, no automated tests were written or run.
+
+## Features
+
+- **Auth** — Google OAuth + email/password via [Better Auth](https://better-auth.com), with transactional email (verification + password reset) delivered through [Resend](https://resend.com).
+- **Payments** — Stripe Checkout (one-time credit packs + monthly subscriptions), webhook bookkeeping, billing portal, and receipts by email.
+- **i18n** — English + 中文, defaults to **English**. Auto-detects the browser language on first visit (any `zh-*` → Chinese, otherwise English), then remembers an explicit choice in a cookie.
+- **AI models**
+  - Video: **SeeDance 2.5**, **Magi-2**, **Minimax H3**
+  - Image: **Seedream**, **NanoBanana**, **GPT Image 2**
+  - The provider layer is pluggable. While third-party keys are placeholders, `AI_MOCK_MODE=true` simulates real generation locally (deterministic artwork + sample videos) so the whole product is usable end-to-end.
+- **Infinite canvas** — pan/zoom board with image, video, text and prompt nodes, auto-save, fit-to-content, and one-click “add from assets”.
+- **Asset management** — searchable/favoritable library of every generation and upload, with preview, download, delete and send-to-canvas.
+- **Credits** — atomic credit accounting, per-model pricing, generation polling, automatic refunds on failure.
+
+## Tech stack
+
+| Concern        | Choice                                   |
+| -------------- | ---------------------------------------- |
+| Framework      | Next.js 16 (App Router, Cache Components)|
+| Auth           | Better Auth (Drizzle adapter)            |
+| Database       | PostgreSQL + Drizzle ORM                 |
+| Payments       | Stripe                                   |
+| Email          | Resend                                   |
+| Styling        | Tailwind CSS v4                          |
+| Icons          | lucide-react                             |
+
+## Getting started
+
+### 1. Install
+
+```bash
+pnpm install
+```
+
+### 2. Configure environment
+
+Copy `.env.example` to `.env` and fill in real values when you have them. Every third-party key ships as a placeholder; the app runs without them thanks to mock mode.
+
+```bash
+cp .env.example .env
+```
+
+Key variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` | Better Auth signing secret + base URL |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth (redirect: `${BETTER_AUTH_URL}/api/auth/callback/google`) |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Transactional email |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe |
+| `STRIPE_PRICE_*` | Stripe price IDs for packs & plans |
+| `VOLCENGINE_API_KEY`, `MAGI_API_KEY`, `MINIMAX_API_KEY`, `NANOBANANA_API_KEY`, `OPENAI_API_KEY` | AI providers |
+| `AI_MOCK_MODE` | `true` = simulate generation without provider keys |
+
+### 3. Start Postgres
+
+```bash
+docker compose up -d
+```
+
+(or point `DATABASE_URL` at any Postgres instance)
+
+### 4. Create the schema
+
+```bash
+pnpm db:push        # quick sync for development
+# or, using the generated SQL migration:
+pnpm db:migrate
+```
+
+### 5. Run
+
+```bash
+pnpm dev
+```
+
+Open http://localhost:3000.
+
+## Project structure
+
+```
+app/
+  (app)/                # authenticated workspace (AppShell + client-side session guard)
+    dashboard/          # overview + recent generations
+    studio/             # generation studio (video/image)
+    canvas/             # infinite canvas list + [id] editor
+    assets/             # asset library
+    billing/            # credits, plans, history, success
+  api/
+    auth/[...all]/      # Better Auth handler
+    generate/           # create a generation (credits + provider submit)
+    generations/[id]/   # poll a generation, persist the resulting asset
+    assets[/[id]]/      # list / favorite / delete
+    canvases[/[id]]/    # CRUD for canvas documents
+    upload/             # multipart upload -> /public/uploads
+    me/                 # profile + credit balance + stats
+    transactions/       # payment history
+    stripe/             # checkout, webhook, portal
+  login|signup|forgot-password|reset-password|verify-email
+  pricing/              # public pricing page
+lib/
+  auth.ts / auth-client.ts
+  db/ (schema.ts, index.ts)
+  billing/plans.ts
+  providers/ (mock.ts, real.ts, index.ts, types.ts)
+  i18n/ (config.ts, dictionaries.ts, provider.tsx)
+  canvas.ts, credits.ts, models.ts, stripe.ts, email.ts, env.ts
+components/
+  app/ marketing/ studio/ canvas/ assets/ auth/ ui/ i18n/
+```
+
+## AI provider layer
+
+`lib/providers/index.ts` picks a provider per model and respects `AI_MOCK_MODE`:
+
+- **Mock mode** (`AI_MOCK_MODE=true`, default) — generates deterministic SVG artwork locally and returns sample video URLs. Jobs are encoded with a readiness timestamp so polling works statelessly.
+- **Live mode** — `lib/providers/real.ts` contains adapters for Volcengine/Ark (SeeDance + Seedream), Sand AI (Magi), MiniMax, Google (NanoBanana) and OpenAI (GPT Image). Fill in each provider's `*_BASE_URL`, `*_MODEL_ID` and API key. Request/response shapes are best-effort and may need adjustment to your exact provisioned contract.
+
+Generation flow: `POST /api/generate` deducts credits and submits a job → the client polls `GET /api/generations/[id]` → on success an `assets` row is created and the generation is linked to it; on failure the credits are refunded.
+
+## Stripe setup
+
+1. Create three one-time **Prices** (credit packs) and two recurring **Prices** (plans) in Stripe and put their IDs in `.env`.
+2. Forward webhooks locally:
+
+   ```bash
+   stripe listen --forward-to localhost:3000/api/stripe/webhook
+   ```
+
+   Put the printed `whsec_...` into `STRIPE_WEBHOOK_SECRET`.
+
+Handled events: `checkout.session.completed`, `invoice.paid` (renewals), `customer.subscription.deleted`.
+
+When Stripe keys are placeholders, checkout runs in a **development simulation**: credits are added locally and no network call is made.
+
+## Notes
+
+- Uploaded and generated media is written under `public/uploads` and `public/generated`. Swap `lib/storage.ts` for S3/R2/Supabase Storage in production.
+- Reading the session happens in API routes and a client-side guard, so pages stay renderable under Cache Components without extra `Suspense` plumbing.
+- To require email verification before sign-in, set `requireEmailVerification: true` in `lib/auth.ts` after verifying your Resend sending domain.
