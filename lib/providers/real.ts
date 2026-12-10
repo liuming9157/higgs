@@ -1,6 +1,6 @@
 import "server-only";
 import { env, hasKey } from "@/lib/env";
-import { savePublicFile } from "@/lib/storage";
+import { driverFromParams, savePublicFile } from "@/lib/storage";
 import type {
   AIProvider,
   GenerationRequest,
@@ -49,9 +49,17 @@ function resolveSize(req: GenerationRequest) {
   );
 }
 
-async function saveBase64(id: string, base64: string, mime = "image/png"): Promise<string> {
+async function saveBase64(
+  id: string,
+  base64: string,
+  mime = "image/png",
+  driver?: ReturnType<typeof driverFromParams>,
+): Promise<string> {
   const ext = mime.includes("jpeg") ? "jpg" : mime.includes("webp") ? "webp" : "png";
-  return savePublicFile("generated", `${id}.${ext}`, Buffer.from(base64, "base64"));
+  return savePublicFile("generated", `${id}.${ext}`, Buffer.from(base64, "base64"), {
+    driver,
+    contentType: mime,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -61,6 +69,10 @@ async function saveBase64(id: string, base64: string, mime = "image/png"): Promi
 export const volcengineVideo: AIProvider = {
   async submit(req) {
     assertKey(env.seedance.apiKey, "VOLCENGINE_API_KEY");
+    const content: Record<string, unknown>[] = [{ type: "text", text: req.prompt }];
+    for (const url of req.referenceImages ?? []) {
+      content.push({ type: "image_url", image_url: { url } });
+    }
     const data = await requestJson(
       `${env.seedance.baseUrl}/contents/generations/tasks`,
       {
@@ -71,7 +83,7 @@ export const volcengineVideo: AIProvider = {
         },
         body: JSON.stringify({
           model: env.seedance.modelId,
-          content: [{ type: "text", text: req.prompt }],
+          content,
           parameters: {
             aspect_ratio: req.params.aspectRatio,
             duration: req.params.duration,
@@ -130,13 +142,14 @@ export const seedreamImage: AIProvider = {
           size: `${size.width}x${size.height}`,
           response_format: "b64_json",
           watermark: false,
+          ...(req.referenceImages?.length ? { image: req.referenceImages } : {}),
         }),
       },
       "Seedream",
     );
     const item = data.data?.[0] ?? data.images?.[0] ?? {};
     const url = item.b64_json
-      ? await saveBase64(req.id, item.b64_json)
+      ? await saveBase64(req.id, item.b64_json, "image/png", driverFromParams(req.params))
       : (item.url ?? data.url);
     if (!url) return { status: "processing" };
     return {
@@ -173,6 +186,8 @@ export const magiVideo: AIProvider = {
           negative_prompt: req.negativePrompt ?? undefined,
           aspect_ratio: req.params.aspectRatio,
           duration: req.params.duration,
+          ...(req.referenceImages?.length ? { images: req.referenceImages } : {}),
+          ...(req.referenceVideos?.length ? { video_url: req.referenceVideos[0] } : {}),
         }),
       },
       "Magi",
@@ -221,6 +236,7 @@ export const minimaxVideo: AIProvider = {
           prompt: req.prompt,
           duration: Number(req.params.duration ?? 6),
           resolution: req.params.resolution,
+          ...(req.referenceImages?.length ? { first_frame_image: req.referenceImages[0] } : {}),
         }),
       },
       "Minimax",
@@ -268,7 +284,14 @@ export const nanobananaImage: AIProvider = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: req.prompt }] }],
+          contents: [
+            {
+              parts: [
+                { text: req.prompt },
+                ...(req.referenceImages ?? []).map((url) => ({ fileData: { fileUri: url } })),
+              ],
+            },
+          ],
           generationConfig: { responseModalities: ["IMAGE"] },
         }),
       },
@@ -278,7 +301,7 @@ export const nanobananaImage: AIProvider = {
     const inline = parts.find((p: any) => p.inlineData?.data);
     if (!inline) return { status: "processing" };
     const mime = inline.inlineData.mimeType ?? "image/png";
-    const url = await saveBase64(req.id, inline.inlineData.data, mime);
+    const url = await saveBase64(req.id, inline.inlineData.data, mime, driverFromParams(req.params));
     return {
       status: "succeeded",
       asset: {
@@ -323,7 +346,9 @@ export const gptImage: AIProvider = {
       "GPT Image",
     );
     const item = data.data?.[0] ?? {};
-    const url = item.b64_json ? await saveBase64(req.id, item.b64_json) : item.url;
+    const url = item.b64_json
+      ? await saveBase64(req.id, item.b64_json, "image/png", driverFromParams(req.params))
+      : item.url;
     if (!url) return { status: "processing" };
     return {
       status: "succeeded",
@@ -333,6 +358,151 @@ export const gptImage: AIProvider = {
         width: size.width,
         height: size.height,
         metadata: { provider: "openai" },
+      },
+    };
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Agnes AI — Image & Video                                                  */
+/*  Docs: https://platform.agnes-ai.cn                                        */
+/*  POST /v1/images/generations -> { data: [{ url | b64_json }] }             */
+/*  POST /v1/videos -> { video_id | task_id | id }                            */
+/*  GET  /v1/videos/{id} -> { status, metadata: { url } }                     */
+/* -------------------------------------------------------------------------- */
+
+function agnesHeaders() {
+  return {
+    Authorization: `Bearer ${env.agnes.apiKey}`,
+    "Content-Type": "application/json",
+  };
+}
+
+/** Agnes image sizes: 1024x1024, 1024x768, 768x1024, 1280x720, 720x1280. */
+function agnesImageSize(req: GenerationRequest): string {
+  const ratio = String(req.params.aspectRatio ?? "1:1");
+  const map: Record<string, string> = {
+    "1:1": "1024x1024",
+    "4:3": "1024x768",
+    "3:4": "768x1024",
+    "16:9": "1280x720",
+    "9:16": "720x1280",
+    "3:2": "1024x768",
+    "2:3": "768x1024",
+  };
+  return map[ratio] ?? "1024x1024";
+}
+
+function agnesVideoSize(req: GenerationRequest): string {
+  const raw = String(req.params.resolution ?? "720P").toUpperCase();
+  return raw === "1080P" ? "1080P" : "720P";
+}
+
+export const agnesImage: AIProvider = {
+  async submit() {
+    assertKey(env.agnes.apiKey, "AGNES_API_KEY");
+    return { providerJobId: "sync" };
+  },
+  async poll(req) {
+    assertKey(env.agnes.apiKey, "AGNES_API_KEY");
+    const size = agnesImageSize(req);
+    const extraBody: Record<string, unknown> = { response_format: "url" };
+    if (req.referenceImages?.length) extraBody.image = req.referenceImages;
+
+    const body: Record<string, unknown> = {
+      model: env.agnes.imageModelId,
+      prompt: req.prompt,
+      size,
+      n: 1,
+      extra_body: extraBody,
+    };
+    if (req.negativePrompt) body.negative_prompt = req.negativePrompt;
+    if (typeof req.params.seed === "number") body.seed = req.params.seed;
+
+    const data = await requestJson(
+      `${env.agnes.baseUrl}/images/generations`,
+      { method: "POST", headers: agnesHeaders(), body: JSON.stringify(body) },
+      "Agnes Image",
+    );
+
+    const item = data.data?.[0] ?? data.images?.[0] ?? {};
+    let url: string | undefined = item.url ?? data.url;
+    if (!url && item.b64_json) {
+      url = await saveBase64(req.id, item.b64_json, "image/png", driverFromParams(req.params));
+    }
+    if (!url) return { status: "processing" };
+
+    const [width, height] = size.split("x").map(Number);
+    return {
+      status: "succeeded",
+      asset: {
+        url,
+        mimeType: "image/png",
+        width,
+        height,
+        metadata: { provider: "agnes", model: env.agnes.imageModelId },
+      },
+    };
+  },
+};
+
+export const agnesVideo: AIProvider = {
+  async submit(req) {
+    assertKey(env.agnes.apiKey, "AGNES_API_KEY");
+    const mode =
+      req.referenceVideos?.length || req.referenceImages?.length ? "reference" : "text";
+
+    const body: Record<string, unknown> = {
+      model: env.agnes.videoModelId,
+      prompt: req.prompt,
+      mode,
+      seconds: String(req.params.duration ?? 5),
+      size: agnesVideoSize(req),
+      aspect_ratio: req.params.aspectRatio,
+    };
+    if (req.referenceImages?.length) body.images = req.referenceImages;
+    if (req.referenceVideos?.length) body.video_url = req.referenceVideos[0];
+    if (req.negativePrompt) body.negative_prompt = req.negativePrompt;
+    if (typeof req.params.seed === "number") body.seed = req.params.seed;
+
+    const data = await requestJson(
+      `${env.agnes.baseUrl}/videos`,
+      { method: "POST", headers: agnesHeaders(), body: JSON.stringify(body) },
+      "Agnes Video",
+    );
+    const id = data.video_id ?? data.task_id ?? data.id;
+    if (!id) throw new Error("Agnes video submit did not return a task id");
+    return { providerJobId: String(id) };
+  },
+  async poll(req, providerJobId) {
+    assertKey(env.agnes.apiKey, "AGNES_API_KEY");
+    const data = await requestJson(
+      `${env.agnes.baseUrl}/videos/${encodeURIComponent(providerJobId)}`,
+      { headers: agnesHeaders() },
+      "Agnes Video",
+    );
+    const status = String(data.status ?? "").toLowerCase();
+    if (["queued", "running", "processing", "pending", "in_progress", "preparing"].includes(status)) {
+      return { status: "processing" };
+    }
+    if (["failed", "error", "cancelled"].includes(status)) {
+      const detail = typeof data.error === "string" ? data.error : data.error?.message;
+      return { status: "failed", error: detail ?? "Generation failed" };
+    }
+    const url = data.metadata?.url ?? data.url ?? data.video_url ?? data.data?.url;
+    if (!url) return { status: "processing" };
+
+    const size = resolveSize(req);
+    const duration = Number(req.params.duration ?? 5) || 5;
+    return {
+      status: "succeeded",
+      asset: {
+        url,
+        mimeType: "video/mp4",
+        width: size.width,
+        height: size.height,
+        durationSec: duration,
+        metadata: { provider: "agnes", model: env.agnes.videoModelId },
       },
     };
   },

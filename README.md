@@ -10,9 +10,11 @@ An AI image & video generation studio inspired by Higgsfield — built with **Ne
 - **Payments** — Stripe Checkout (one-time credit packs + monthly subscriptions), webhook bookkeeping, billing portal, and receipts by email.
 - **i18n** — English + 中文, defaults to **English**. Auto-detects the browser language on first visit (any `zh-*` → Chinese, otherwise English), then remembers an explicit choice in a cookie.
 - **AI models**
-  - Video: **SeeDance 2.5**, **Magi-2**, **Minimax H3**
-  - Image: **Seedream**, **NanoBanana**, **GPT Image 2**
+  - Video: **SeeDance 2.5**, **Magi-2**, **Minimax H3**, **Agnes Video 2.5**
+  - Image: **Seedream**, **NanoBanana**, **GPT Image 2**, **Agnes Image 2.5**
   - The provider layer is pluggable. While third-party keys are placeholders, `AI_MOCK_MODE=true` simulates real generation locally (deterministic artwork + sample videos) so the whole product is usable end-to-end.
+- **Studio** — prompt box with reference-image / reference-video uploads (multiple each; videos are video-only), a model picker button, and a storage picker. Model display names are configurable via `NEXT_PUBLIC_*_NAME` env vars.
+- **Storage** — uploads and generated media can be saved to **local disk**, **AWS S3**, **Alibaba Cloud OSS**, or **Vercel Blob**, with a per-request picker.
 - **Infinite canvas** — pan/zoom board with image, video, text and prompt nodes, auto-save, fit-to-content, and one-click “add from assets”.
 - **Asset management** — searchable/favoritable library of every generation and upload, with preview, download, delete and send-to-canvas.
 - **Credits** — atomic credit accounting, per-model pricing, generation polling, automatic refunds on failure.
@@ -56,6 +58,10 @@ Key variables:
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe |
 | `STRIPE_PRICE_*` | Stripe price IDs for packs & plans |
 | `VOLCENGINE_API_KEY`, `MAGI_API_KEY`, `MINIMAX_API_KEY`, `NANOBANANA_API_KEY`, `OPENAI_API_KEY` | AI providers |
+| `AGNES_API_KEY` / `AGNES_BASE_URL` / `AGNES_IMAGE_MODEL_ID` / `AGNES_VIDEO_MODEL_ID` | Agnes AI image + video provider |
+| `NEXT_PUBLIC_*_NAME` | Optional model display-name overrides for the Studio picker |
+| `STORAGE_DRIVER` | Default media backend: `local` \| `s3` \| `oss` \| `vercel` |
+| `S3_*`, `OSS_*`, `BLOB_READ_WRITE_TOKEN` | Credentials for the cloud storage backends |
 | `AI_MOCK_MODE` | `true` = simulate generation without provider keys |
 
 ### 3. Start Postgres
@@ -120,9 +126,24 @@ components/
 `lib/providers/index.ts` picks a provider per model and respects `AI_MOCK_MODE`:
 
 - **Mock mode** (`AI_MOCK_MODE=true`, default) — generates deterministic SVG artwork locally and returns sample video URLs. Jobs are encoded with a readiness timestamp so polling works statelessly.
-- **Live mode** — `lib/providers/real.ts` contains adapters for Volcengine/Ark (SeeDance + Seedream), Sand AI (Magi), MiniMax, Google (NanoBanana) and OpenAI (GPT Image). Fill in each provider's `*_BASE_URL`, `*_MODEL_ID` and API key. Request/response shapes are best-effort and may need adjustment to your exact provisioned contract.
+- **Live mode** — `lib/providers/real.ts` contains adapters for Volcengine/Ark (SeeDance + Seedream), Sand AI (Magi), MiniMax, Google (NanoBanana), OpenAI (GPT Image) and Agnes AI (image + video). Fill in each provider's `*_BASE_URL`, `*_MODEL_ID` and API key. Request/response shapes are best-effort and may need adjustment to your exact provisioned contract.
 
 Generation flow: `POST /api/generate` deducts credits and submits a job → the client polls `GET /api/generations/[id]` → on success an `assets` row is created and the generation is linked to it; on failure the credits are refunded.
+
+Reference media: the Studio uploads references through `POST /api/upload`, then sends `referenceImages` / `referenceVideos` with the generation. Agnes AI receives them as `extra_body.image` (images) or `mode=reference` + `images` / `video_url` (video); other adapters pass them on a best-effort basis. Image generation never sends reference videos.
+
+## Storage backends
+
+`lib/storage.ts` writes every upload and generated file to the backend selected by `STORAGE_DRIVER`:
+
+| `STORAGE_DRIVER` | Required env | Notes |
+| --- | --- | --- |
+| `local` (default) | — | Writes to `public/uploads` & `public/generated` |
+| `s3` | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, optional `S3_REGION` / `S3_ENDPOINT` / `S3_PUBLIC_BASE_URL` | Works with S3-compatible services via `S3_ENDPOINT` + `S3_FORCE_PATH_STYLE` |
+| `oss` | `OSS_BUCKET`, `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET`, optional `OSS_REGION` / `OSS_ENDPOINT` / `OSS_PUBLIC_BASE_URL` | Alibaba Cloud OSS |
+| `vercel` | `BLOB_READ_WRITE_TOKEN`, optional `VERCEL_BLOB_PUBLIC_BASE_URL` | Vercel Blob |
+
+The Studio's `/api/storage` endpoint reports the default backend plus every backend with credentials configured, and each upload/generation can override the backend. Remote provider results are mirrored into the chosen backend when it is not `local` (or when `STORAGE_MIRROR_GENERATED=true`).
 
 ## Stripe setup
 
@@ -141,6 +162,6 @@ When Stripe keys are placeholders, checkout runs in a **development simulation**
 
 ## Notes
 
-- Uploaded and generated media is written under `public/uploads` and `public/generated`. Swap `lib/storage.ts` for S3/R2/Supabase Storage in production.
+- Uploaded and generated media is written through `lib/storage.ts` (local by default) and can instead go to S3, Alibaba Cloud OSS or Vercel Blob via `STORAGE_DRIVER`.
 - Reading the session happens in API routes and a client-side guard, so pages stay renderable under Cache Components without extra `Suspense` plumbing.
 - To require email verification before sign-in, set `requireEmailVerification: true` in `lib/auth.ts` after verifying your Resend sending domain.

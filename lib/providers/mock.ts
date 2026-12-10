@@ -1,5 +1,5 @@
 import "server-only";
-import { savePublicFile } from "@/lib/storage";
+import { driverFromParams, savePublicFile } from "@/lib/storage";
 import type {
   AIProvider,
   GenerationRequest,
@@ -124,7 +124,10 @@ export const mockProvider: AIProvider = {
     const size = aspectRatioSize(aspectRatio, tier === "4K" ? "4K" : tier === "2K" ? "2K" : "1K");
 
     const svg = buildSvg(seed, req.prompt, req.model, kind);
-    const posterUrl = await savePublicFile("generated", `${req.id}.svg`, svg);
+    const posterUrl = await savePublicFile("generated", `${req.id}.svg`, svg, {
+      driver: driverFromParams(req.params),
+      contentType: "image/svg+xml",
+    });
 
     if (kind === "video") {
       const duration = Number(req.params.duration ?? 5) || 5;

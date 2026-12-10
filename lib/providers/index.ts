@@ -2,6 +2,8 @@ import "server-only";
 import { env } from "@/lib/env";
 import { mockProvider } from "./mock";
 import {
+  agnesImage,
+  agnesVideo,
   gptImage,
   magiVideo,
   minimaxVideo,
@@ -23,6 +25,8 @@ const REAL_PROVIDERS: Record<string, AIProvider> = {
   "minimax-h3": minimaxVideo,
   nanobanana: nanobananaImage,
   "gpt-image-2": gptImage,
+  "agnes-video": agnesVideo,
+  "agnes-image": agnesImage,
 };
 
 export function getProvider(modelId: string): AIProvider {

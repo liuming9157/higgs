@@ -18,6 +18,9 @@ const bodySchema = z.object({
   duration: z.number().optional(),
   resolution: z.string().optional(),
   seed: z.number().optional(),
+  referenceImages: z.array(z.string().min(1)).max(8).optional(),
+  referenceVideos: z.array(z.string().min(1)).max(4).optional(),
+  storage: z.enum(["local", "s3", "oss", "vercel"]).optional(),
 });
 
 export async function POST(request: Request) {
@@ -46,6 +49,15 @@ export async function POST(request: Request) {
     duration: body.duration ?? model.durations?.[0],
   };
   if (typeof body.seed === "number") params.seed = body.seed;
+
+  // Reference media. Image generation never takes reference videos, so any
+  // stray video URLs are ignored for image models.
+  const referenceImages = (body.referenceImages ?? []).slice(0, 8);
+  const referenceVideos = model.kind === "video" ? (body.referenceVideos ?? []).slice(0, 4) : [];
+  if (referenceImages.length > 0) params.referenceImages = referenceImages;
+  if (referenceVideos.length > 0) params.referenceVideos = referenceVideos;
+  if (body.storage) params.storageDriver = body.storage;
+
   for (const key of Object.keys(params)) {
     if (params[key] === undefined) delete params[key];
   }
@@ -79,6 +91,8 @@ export async function POST(request: Request) {
       prompt: body.prompt,
       negativePrompt: body.negativePrompt ?? null,
       params,
+      referenceImages,
+      referenceVideos,
     });
 
     await db

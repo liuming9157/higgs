@@ -4,18 +4,29 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Check,
+  ChevronDown,
+  Database,
   Dices,
   Download,
   ImageIcon,
+  ImagePlus,
   Play,
   Sparkles,
+  Video as VideoIcon,
   Wand2,
+  X,
   AlertCircle,
 } from "lucide-react";
 import { apiGet, apiSend, ApiError } from "@/lib/client-api";
 import { refreshCredits } from "@/lib/credits-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { getModel, modelsByKind, type ModelKind } from "@/lib/models";
+import {
+  STORAGE_DRIVERS,
+  normalizeStorageDriver,
+  type StorageDriverName,
+} from "@/lib/storage-config";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -49,6 +60,16 @@ function initialForm(): FormState {
   };
 }
 
+interface ReferenceItem {
+  id: string;
+  url: string;
+  kind: "image" | "video";
+  name: string;
+}
+
+const MAX_REFERENCE_IMAGES = 8;
+const MAX_REFERENCE_VIDEOS = 4;
+
 export function Studio() {
   const { dict, locale } = useI18n();
   const [form, setForm] = useState<FormState>(initialForm);
@@ -60,7 +81,15 @@ export function Studio() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [insufficient, setInsufficient] = useState(false);
+  const [referenceImages, setReferenceImages] = useState<ReferenceItem[]>([]);
+  const [referenceVideos, setReferenceVideos] = useState<ReferenceItem[]>([]);
+  const [uploadingRef, setUploadingRef] = useState<"image" | "video" | null>(null);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [storageDriver, setStorageDriver] = useState<StorageDriverName>("local");
+  const [availableDrivers, setAvailableDrivers] = useState<StorageDriverName[]>(["local"]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   const model = useMemo(() => getModel(form.modelId) ?? modelsByKind(form.kind)[0], [form.modelId, form.kind]);
   const models = modelsByKind(form.kind);
@@ -83,6 +112,14 @@ export function Studio() {
         }
       } catch {
         /* ignore */
+      }
+      try {
+        const storage = await apiGet<{ defaultDriver: string; available: string[] }>("/api/storage");
+        const available = (storage.available ?? []).map((id) => normalizeStorageDriver(id));
+        setAvailableDrivers(available.length > 0 ? available : ["local"]);
+        setStorageDriver(normalizeStorageDriver(storage.defaultDriver, available[0] ?? "local"));
+      } catch {
+        /* keep local default */
       }
     })();
   }, []);
@@ -144,6 +181,9 @@ export function Studio() {
       duration: next.durations?.[0] ?? 5,
       resolution: next.resolutions?.[0] ?? "720p",
     }));
+    // Image generation never uses reference videos.
+    if (kind === "image") setReferenceVideos([]);
+    setModelMenuOpen(false);
   }
 
   function changeModel(modelId: string) {
@@ -162,6 +202,63 @@ export function Studio() {
         ? prev.resolution
         : (next.resolutions?.[0] ?? prev.resolution),
     }));
+  }
+
+  async function uploadReferences(kind: "image" | "video", files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const max = kind === "image" ? MAX_REFERENCE_IMAGES : MAX_REFERENCE_VIDEOS;
+    const current = kind === "image" ? referenceImages : referenceVideos;
+    if (current.length >= max) {
+      setError(
+        dict.studio.referenceLimit.replace(
+          "{kind}",
+          kind === "image" ? dict.studio.referenceImage : dict.studio.referenceVideo,
+        ),
+      );
+      return;
+    }
+
+    setError(null);
+    setUploadingRef(kind);
+    try {
+      const room = max - current.length;
+      for (const file of Array.from(files).slice(0, room)) {
+        const body = new FormData();
+        body.append("file", file);
+        body.append("storage", storageDriver);
+        const response = await fetch("/api/upload", { method: "POST", body });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.message ?? dict.errors.uploadFailed);
+        }
+        const data = (await response.json()) as { asset: AssetItem };
+        const item: ReferenceItem = {
+          id: data.asset.id,
+          url: data.asset.url,
+          kind,
+          name: file.name,
+        };
+        if (kind === "image") {
+          setReferenceImages((prev) => [...prev, item]);
+        } else {
+          setReferenceVideos((prev) => [...prev, item]);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : dict.errors.uploadFailed);
+    } finally {
+      setUploadingRef(null);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+      if (videoInputRef.current) videoInputRef.current.value = "";
+    }
+  }
+
+  function removeReference(kind: "image" | "video", id: string) {
+    if (kind === "image") {
+      setReferenceImages((prev) => prev.filter((item) => item.id !== id));
+    } else {
+      setReferenceVideos((prev) => prev.filter((item) => item.id !== id));
+    }
   }
 
   async function onSubmit(event: FormEvent) {
@@ -186,6 +283,10 @@ export function Studio() {
         duration: form.duration,
         resolution: form.resolution,
         seed: form.seed ? Number(form.seed) : undefined,
+        referenceImages: referenceImages.map((item) => item.url),
+        referenceVideos:
+          form.kind === "video" ? referenceVideos.map((item) => item.url) : [],
+        storage: storageDriver,
       });
 
       setCredits(result.credits);
@@ -258,42 +359,6 @@ export function Studio() {
           </div>
 
           <div>
-            <Label>{dict.studio.model}</Label>
-            <div className="grid gap-2">
-              {models.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => changeModel(m.id)}
-                  className={cn(
-                    "flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition",
-                    form.modelId === m.id
-                      ? "border-violet-400/50 bg-violet-500/10"
-                      : "border-white/10 bg-white/[0.02] hover:border-white/20",
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-white">{m.name}</span>
-                      {m.badge && (
-                        <span className="rounded-full bg-violet-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-violet-300">
-                          {m.badge}
-                        </span>
-                      )}
-                    </span>
-                    <span className="mt-0.5 block truncate text-[11px] text-zinc-500">
-                      {m.tagline[locale]}
-                    </span>
-                  </span>
-                  <span className="ml-2 shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-zinc-300">
-                    {m.credits}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
             <Label htmlFor="prompt">{dict.studio.prompt}</Label>
             <Textarea
               id="prompt"
@@ -306,6 +371,186 @@ export function Studio() {
             <div className="mt-1 flex justify-between text-[10px] text-zinc-500">
               <span>{model.maxPromptLength}</span>
               <span>{form.prompt.length}</span>
+            </div>
+          </div>
+
+          {/* Reference media, model picker and storage backend */}
+          <div className="space-y-3">
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => uploadReferences("image", e.target.files)}
+            />
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/*"
+              multiple
+              className="hidden"
+              onChange={(e) => uploadReferences("video", e.target.files)}
+            />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={uploadingRef !== null || referenceImages.length >= MAX_REFERENCE_IMAGES}
+              >
+                {uploadingRef === "image" ? (
+                  <Spinner className="h-3.5 w-3.5" />
+                ) : (
+                  <ImagePlus className="h-3.5 w-3.5" />
+                )}
+                {dict.studio.addReferenceImage}
+                <span className="rounded-full bg-white/10 px-1.5 text-[10px] text-zinc-300">
+                  {referenceImages.length}/{MAX_REFERENCE_IMAGES}
+                </span>
+              </Button>
+
+              {form.kind === "video" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => videoInputRef.current?.click()}
+                  disabled={uploadingRef !== null || referenceVideos.length >= MAX_REFERENCE_VIDEOS}
+                >
+                  {uploadingRef === "video" ? (
+                    <Spinner className="h-3.5 w-3.5" />
+                  ) : (
+                    <VideoIcon className="h-3.5 w-3.5" />
+                  )}
+                  {dict.studio.addReferenceVideo}
+                  <span className="rounded-full bg-white/10 px-1.5 text-[10px] text-zinc-300">
+                    {referenceVideos.length}/{MAX_REFERENCE_VIDEOS}
+                  </span>
+                </Button>
+              )}
+
+              <div className="relative ml-auto">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setModelMenuOpen((open) => !open)}
+                  aria-haspopup="listbox"
+                  aria-expanded={modelMenuOpen}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-violet-300" />
+                  <span className="max-w-[9rem] truncate">{model.name}</span>
+                  <ChevronDown
+                    className={cn("h-3.5 w-3.5 transition", modelMenuOpen && "rotate-180")}
+                  />
+                </Button>
+                {modelMenuOpen && (
+                  <div
+                    role="listbox"
+                    className="absolute right-0 z-30 mt-2 w-72 overflow-hidden rounded-xl border border-white/10 bg-[#12121b] p-1.5 shadow-2xl shadow-black/50"
+                  >
+                    <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-zinc-500">
+                      {dict.studio.modelSelect}
+                    </div>
+                    {models.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="option"
+                        aria-selected={form.modelId === m.id}
+                        onClick={() => {
+                          changeModel(m.id);
+                          setModelMenuOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left transition",
+                          form.modelId === m.id ? "bg-violet-500/15" : "hover:bg-white/5",
+                        )}
+                      >
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-sm text-white">{m.name}</span>
+                            {m.badge && (
+                              <span className="rounded bg-violet-500/20 px-1 py-0.5 text-[9px] text-violet-300">
+                                {m.badge}
+                              </span>
+                            )}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
+                            {m.tagline[locale]}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5 text-[10px] text-zinc-400">
+                          {form.modelId === m.id && <Check className="h-3.5 w-3.5 text-violet-300" />}
+                          {m.credits}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {referenceImages.length + referenceVideos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {[...referenceImages, ...referenceVideos].map((ref) => (
+                  <div
+                    key={ref.id}
+                    className="group relative h-16 w-16 overflow-hidden rounded-lg border border-white/10 bg-black/30"
+                  >
+                    {ref.kind === "image" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={ref.url} alt={ref.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <video src={ref.url} muted playsInline className="h-full w-full object-cover" />
+                    )}
+                    {ref.kind === "video" && (
+                      <span className="absolute bottom-0.5 left-1 flex items-center rounded bg-black/60 px-1 text-[8px] text-white/80">
+                        <Play className="mr-0.5 h-2 w-2 fill-white" />
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeReference(ref.kind, ref.id)}
+                      title={dict.studio.remove}
+                      className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white/80 hover:bg-red-500 hover:text-white"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="text-[10px] leading-relaxed text-zinc-500">
+              {dict.studio.referenceHint.replace("{n}", String(MAX_REFERENCE_IMAGES))}
+              {form.kind === "video" &&
+                ` · ${dict.studio.referenceVideoHint.replace("{n}", String(MAX_REFERENCE_VIDEOS))}`}
+            </p>
+
+            <div>
+              <Label htmlFor="storage">{dict.studio.storage}</Label>
+              <div className="relative">
+                <Database className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                <Select
+                  id="storage"
+                  value={storageDriver}
+                  onChange={(e) => setStorageDriver(normalizeStorageDriver(e.target.value))}
+                  className="pl-9"
+                >
+                  {STORAGE_DRIVERS.filter((option) => availableDrivers.includes(option.id)).map(
+                    (option) => (
+                      <option key={option.id} value={option.id}>
+                        {locale === "zh" ? option.labelZh : option.label}
+                      </option>
+                    ),
+                  )}
+                </Select>
+              </div>
+              <p className="mt-1 text-[10px] text-zinc-500">{dict.studio.storageHint}</p>
             </div>
           </div>
 

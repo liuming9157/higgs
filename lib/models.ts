@@ -5,7 +5,8 @@ export type ProviderId =
   | "magi"
   | "minimax"
   | "google"
-  | "openai";
+  | "openai"
+  | "agnes";
 
 export interface ModelDef {
   id: string;
@@ -22,13 +23,38 @@ export interface ModelDef {
   resolutions?: string[];
   maxPromptLength: number;
   supportsNegativePrompt?: boolean;
+  /** Whether the model accepts reference images (image-to-image / multi-image). */
+  supportsReferenceImages?: boolean;
+  /** Whether the model accepts reference videos (video-to-video). */
+  supportsReferenceVideos?: boolean;
 }
+
+/**
+ * Model display names are configurable at build time via `NEXT_PUBLIC_*`
+ * environment variables. Because Next.js only inlines statically referenced
+ * `process.env.NEXT_PUBLIC_*` values into client bundles, each name is read
+ * with an explicit key (never a dynamic `process.env[key]` lookup).
+ */
+function envName(value: string | undefined, fallback: string): string {
+  return value && value.trim().length > 0 ? value.trim() : fallback;
+}
+
+const MODEL_NAMES = {
+  seedance: envName(process.env.NEXT_PUBLIC_SEEDANCE_NAME, "SeeDance 2.5"),
+  magi: envName(process.env.NEXT_PUBLIC_MAGI_NAME, "Magi-2"),
+  minimax: envName(process.env.NEXT_PUBLIC_MINIMAX_NAME, "Minimax H3"),
+  seedream: envName(process.env.NEXT_PUBLIC_SEEDREAM_NAME, "Seedream"),
+  nanobanana: envName(process.env.NEXT_PUBLIC_NANOBANANA_NAME, "NanoBanana"),
+  gptImage: envName(process.env.NEXT_PUBLIC_GPT_IMAGE_NAME, "GPT Image 2"),
+  agnesVideo: envName(process.env.NEXT_PUBLIC_AGNES_VIDEO_NAME, "Agnes Video 2.5"),
+  agnesImage: envName(process.env.NEXT_PUBLIC_AGNES_IMAGE_NAME, "Agnes Image 2.5"),
+};
 
 export const MODELS: ModelDef[] = [
   {
     id: "seedance-2.5",
     kind: "video",
-    name: "SeeDance 2.5",
+    name: MODEL_NAMES.seedance,
     provider: "volcengine",
     tagline: {
       en: "Cinematic motion with crisp subject control.",
@@ -41,11 +67,13 @@ export const MODELS: ModelDef[] = [
     resolutions: ["720p", "1080p"],
     maxPromptLength: 2000,
     supportsNegativePrompt: true,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: true,
   },
   {
     id: "magi-2",
     kind: "video",
-    name: "Magi-2",
+    name: MODEL_NAMES.magi,
     provider: "magi",
     tagline: {
       en: "Expressive characters and fluid camera moves.",
@@ -57,11 +85,13 @@ export const MODELS: ModelDef[] = [
     resolutions: ["720p"],
     maxPromptLength: 1500,
     supportsNegativePrompt: true,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: true,
   },
   {
     id: "minimax-h3",
     kind: "video",
-    name: "Minimax H3",
+    name: MODEL_NAMES.minimax,
     provider: "minimax",
     tagline: {
       en: "Fast, vivid clips with strong prompt adherence.",
@@ -72,11 +102,13 @@ export const MODELS: ModelDef[] = [
     durations: [4, 6, 10],
     resolutions: ["720p", "1080p"],
     maxPromptLength: 1500,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: true,
   },
   {
     id: "seedream",
     kind: "image",
-    name: "Seedream",
+    name: MODEL_NAMES.seedream,
     provider: "volcengine",
     tagline: {
       en: "Photoreal detail with rich lighting and texture.",
@@ -87,11 +119,13 @@ export const MODELS: ModelDef[] = [
     resolutions: ["1K", "2K", "4K"],
     maxPromptLength: 2000,
     supportsNegativePrompt: true,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: false,
   },
   {
     id: "nanobanana",
     kind: "image",
-    name: "NanoBanana",
+    name: MODEL_NAMES.nanobanana,
     provider: "google",
     tagline: {
       en: "Editable, consistent scenes — perfect for products.",
@@ -102,11 +136,13 @@ export const MODELS: ModelDef[] = [
     aspectRatios: ["1:1", "3:4", "4:3", "16:9", "9:16"],
     resolutions: ["1K", "2K"],
     maxPromptLength: 2000,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: false,
   },
   {
     id: "gpt-image-2",
     kind: "image",
-    name: "GPT Image 2",
+    name: MODEL_NAMES.gptImage,
     provider: "openai",
     tagline: {
       en: "Instruction-following generation with text rendering.",
@@ -116,6 +152,43 @@ export const MODELS: ModelDef[] = [
     aspectRatios: ["1:1", "3:2", "2:3", "16:9"],
     resolutions: ["1K", "2K"],
     maxPromptLength: 4000,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: false,
+  },
+  {
+    id: "agnes-video",
+    kind: "video",
+    name: MODEL_NAMES.agnesVideo,
+    provider: "agnes",
+    tagline: {
+      en: "Agnes AI video — text, image and reference-video driven clips.",
+      zh: "Agnes AI 视频——文生视频、图生视频与参考视频驱动。",
+    },
+    badge: "Agnes",
+    credits: 20,
+    aspectRatios: ["16:9", "9:16", "1:1"],
+    durations: [5, 10],
+    resolutions: ["720P", "1080P"],
+    maxPromptLength: 2000,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: true,
+  },
+  {
+    id: "agnes-image",
+    kind: "image",
+    name: MODEL_NAMES.agnesImage,
+    provider: "agnes",
+    tagline: {
+      en: "Agnes AI image — fast text-to-image and multi-image composition.",
+      zh: "Agnes AI 图片——快速文生图与多图合成。",
+    },
+    badge: "Agnes",
+    credits: 6,
+    aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16"],
+    resolutions: ["1K", "2K"],
+    maxPromptLength: 2000,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: false,
   },
 ];
 

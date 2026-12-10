@@ -8,6 +8,23 @@ export interface GenerationRequest {
   prompt: string;
   negativePrompt?: string | null;
   params: Record<string, unknown>;
+  /** Public URLs of user-supplied reference images. */
+  referenceImages?: string[];
+  /** Public URLs of user-supplied reference videos (video models only). */
+  referenceVideos?: string[];
+}
+
+/** Extract reference media URLs from a persisted generation's params blob. */
+export function referencesFromParams(params: Record<string, unknown> | null | undefined): {
+  referenceImages: string[];
+  referenceVideos: string[];
+} {
+  const asStrings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.length > 0) : [];
+  return {
+    referenceImages: asStrings(params?.referenceImages),
+    referenceVideos: asStrings(params?.referenceVideos),
+  };
 }
 
 export interface ProviderSubmitResult {
