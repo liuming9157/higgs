@@ -12,14 +12,9 @@ import {
 } from "lucide-react";
 import { apiGet, apiSend } from "@/lib/client-api";
 import { useI18n } from "@/lib/i18n/provider";
-import {
-  STORAGE_DRIVERS,
-  normalizeStorageDriver,
-  type StorageDriverName,
-} from "@/lib/storage-config";
 import { cn, formatRelative, truncate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/spinner";
 import { AddToCanvasButton } from "@/components/canvas/add-to-canvas-button";
@@ -35,8 +30,6 @@ export function AssetManager() {
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [storageDriver, setStorageDriver] = useState<StorageDriverName>("local");
-  const [availableDrivers, setAvailableDrivers] = useState<StorageDriverName[]>(["local"]);
   const [preview, setPreview] = useState<AssetItem | null>(null);
   const [deleting, setDeleting] = useState<AssetItem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,19 +49,6 @@ export function AssetManager() {
     void load();
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await apiGet<{ defaultDriver: string; available: string[] }>("/api/storage");
-        const available = (data.available ?? []).map((id) => normalizeStorageDriver(id));
-        setAvailableDrivers(available.length > 0 ? available : ["local"]);
-        setStorageDriver(normalizeStorageDriver(data.defaultDriver, available[0] ?? "local"));
-      } catch {
-        /* keep local default */
-      }
-    })();
-  }, []);
-
   async function onUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
     setUploadError(null);
@@ -77,7 +57,6 @@ export function AssetManager() {
       for (const file of Array.from(files)) {
         const form = new FormData();
         form.append("file", file);
-        form.append("storage", storageDriver);
         const response = await fetch("/api/upload", { method: "POST", body: form });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -143,21 +122,6 @@ export function AssetManager() {
           <p className="mt-1 text-sm text-zinc-400">{dict.assets.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Select
-            value={storageDriver}
-            onChange={(e) => setStorageDriver(normalizeStorageDriver(e.target.value))}
-            aria-label={dict.studio.storage}
-            title={dict.studio.storageHint}
-            className="h-9 w-auto min-w-[7.5rem] text-xs"
-          >
-            {STORAGE_DRIVERS.filter((option) => availableDrivers.includes(option.id)).map(
-              (option) => (
-                <option key={option.id} value={option.id}>
-                  {locale === "zh" ? option.labelZh : option.label}
-                </option>
-              ),
-            )}
-          </Select>
           <input
             ref={inputRef}
             type="file"

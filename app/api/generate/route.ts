@@ -20,7 +20,6 @@ const bodySchema = z.object({
   seed: z.number().optional(),
   referenceImages: z.array(z.string().min(1)).max(8).optional(),
   referenceVideos: z.array(z.string().min(1)).max(4).optional(),
-  storage: z.enum(["local", "s3", "oss", "vercel"]).optional(),
 });
 
 export async function POST(request: Request) {
@@ -56,7 +55,6 @@ export async function POST(request: Request) {
   const referenceVideos = model.kind === "video" ? (body.referenceVideos ?? []).slice(0, 4) : [];
   if (referenceImages.length > 0) params.referenceImages = referenceImages;
   if (referenceVideos.length > 0) params.referenceVideos = referenceVideos;
-  if (body.storage) params.storageDriver = body.storage;
 
   for (const key of Object.keys(params)) {
     if (params[key] === undefined) delete params[key];

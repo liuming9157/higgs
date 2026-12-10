@@ -13,8 +13,8 @@ An AI image & video generation studio inspired by Higgsfield — built with **Ne
   - Video: **SeeDance 2.5**, **Magi-2**, **Minimax H3**, **Agnes Video 2.5**
   - Image: **Seedream**, **NanoBanana**, **GPT Image 2**, **Agnes Image 2.5**
   - The provider layer is pluggable. While third-party keys are placeholders, `AI_MOCK_MODE=true` simulates real generation locally (deterministic artwork + sample videos) so the whole product is usable end-to-end.
-- **Studio** — prompt box with reference-image / reference-video uploads (multiple each; videos are video-only), a model picker button, and a storage picker. Model display names are configurable via `NEXT_PUBLIC_*_NAME` env vars.
-- **Storage** — uploads and generated media can be saved to **local disk**, **AWS S3**, **Alibaba Cloud OSS**, or **Vercel Blob**, with a per-request picker.
+- **Studio** — prompt box with reference-image / reference-video uploads (multiple each; videos are video-only) and a model picker button. Model display names are configurable via `NEXT_PUBLIC_*_NAME` env vars.
+- **Storage** — uploads and generated media can be saved to **local disk**, **AWS S3**, **Alibaba Cloud OSS**, or **Vercel Blob**. The backend is chosen by the deployment environment (`STORAGE_DRIVER`), not by end users.
 - **Infinite canvas** — pan/zoom board with image, video, text and prompt nodes, auto-save, fit-to-content, and one-click “add from assets”.
 - **Asset management** — searchable/favoritable library of every generation and upload, with preview, download, delete and send-to-canvas.
 - **Credits** — atomic credit accounting, per-model pricing, generation polling, automatic refunds on failure.
@@ -143,7 +143,7 @@ Reference media: the Studio uploads references through `POST /api/upload`, then 
 | `oss` | `OSS_BUCKET`, `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET`, optional `OSS_REGION` / `OSS_ENDPOINT` / `OSS_PUBLIC_BASE_URL` | Alibaba Cloud OSS |
 | `vercel` | `BLOB_READ_WRITE_TOKEN`, optional `VERCEL_BLOB_PUBLIC_BASE_URL` | Vercel Blob |
 
-The Studio's `/api/storage` endpoint reports the default backend plus every backend with credentials configured, and each upload/generation can override the backend. Remote provider results are mirrored into the chosen backend when it is not `local` (or when `STORAGE_MIRROR_GENERATED=true`).
+The backend is configured entirely through environment variables at deploy time — there is no user-facing storage choice. Remote provider results are mirrored into the configured backend when it is not `local` (or when `STORAGE_MIRROR_GENERATED=true`).
 
 ## Stripe setup
 

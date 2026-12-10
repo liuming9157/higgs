@@ -191,8 +191,6 @@ export const en = {
     references: "References",
     remove: "Remove",
     modelSelect: "Choose model",
-    storage: "Storage",
-    storageHint: "Where your uploads and generated media are saved.",
     uploading: "Uploading…",
   },
   assets: {
@@ -533,8 +531,6 @@ export const zh: Dictionary = {
     references: "参考素材",
     remove: "移除",
     modelSelect: "选择模型",
-    storage: "存储方式",
-    storageHint: "上传与生成内容的保存位置。",
     uploading: "上传中…",
   },
   assets: {

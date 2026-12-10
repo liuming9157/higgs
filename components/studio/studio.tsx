@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  Database,
   Dices,
   Download,
   ImageIcon,
@@ -22,11 +21,6 @@ import { apiGet, apiSend, ApiError } from "@/lib/client-api";
 import { refreshCredits } from "@/lib/credits-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { getModel, modelsByKind, type ModelKind } from "@/lib/models";
-import {
-  STORAGE_DRIVERS,
-  normalizeStorageDriver,
-  type StorageDriverName,
-} from "@/lib/storage-config";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -85,8 +79,6 @@ export function Studio() {
   const [referenceVideos, setReferenceVideos] = useState<ReferenceItem[]>([]);
   const [uploadingRef, setUploadingRef] = useState<"image" | "video" | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [storageDriver, setStorageDriver] = useState<StorageDriverName>("local");
-  const [availableDrivers, setAvailableDrivers] = useState<StorageDriverName[]>(["local"]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -112,14 +104,6 @@ export function Studio() {
         }
       } catch {
         /* ignore */
-      }
-      try {
-        const storage = await apiGet<{ defaultDriver: string; available: string[] }>("/api/storage");
-        const available = (storage.available ?? []).map((id) => normalizeStorageDriver(id));
-        setAvailableDrivers(available.length > 0 ? available : ["local"]);
-        setStorageDriver(normalizeStorageDriver(storage.defaultDriver, available[0] ?? "local"));
-      } catch {
-        /* keep local default */
       }
     })();
   }, []);
@@ -225,7 +209,6 @@ export function Studio() {
       for (const file of Array.from(files).slice(0, room)) {
         const body = new FormData();
         body.append("file", file);
-        body.append("storage", storageDriver);
         const response = await fetch("/api/upload", { method: "POST", body });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -286,7 +269,6 @@ export function Studio() {
         referenceImages: referenceImages.map((item) => item.url),
         referenceVideos:
           form.kind === "video" ? referenceVideos.map((item) => item.url) : [],
-        storage: storageDriver,
       });
 
       setCredits(result.credits);
@@ -374,7 +356,7 @@ export function Studio() {
             </div>
           </div>
 
-          {/* Reference media, model picker and storage backend */}
+          {/* Reference media and model picker */}
           <div className="space-y-3">
             <input
               ref={imageInputRef}
@@ -530,28 +512,6 @@ export function Studio() {
               {form.kind === "video" &&
                 ` · ${dict.studio.referenceVideoHint.replace("{n}", String(MAX_REFERENCE_VIDEOS))}`}
             </p>
-
-            <div>
-              <Label htmlFor="storage">{dict.studio.storage}</Label>
-              <div className="relative">
-                <Database className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-                <Select
-                  id="storage"
-                  value={storageDriver}
-                  onChange={(e) => setStorageDriver(normalizeStorageDriver(e.target.value))}
-                  className="pl-9"
-                >
-                  {STORAGE_DRIVERS.filter((option) => availableDrivers.includes(option.id)).map(
-                    (option) => (
-                      <option key={option.id} value={option.id}>
-                        {locale === "zh" ? option.labelZh : option.label}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </div>
-              <p className="mt-1 text-[10px] text-zinc-500">{dict.studio.storageHint}</p>
-            </div>
           </div>
 
           <details className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
