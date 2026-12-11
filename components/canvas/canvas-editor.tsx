@@ -91,6 +91,9 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
   const loadedRef = useRef(false);
   const skipSaveRef = useRef(true);
   const pollsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  // Generation results map 1:1 to an asset; track them so a racing poll can
+  // never add the same result node twice.
+  const addedAssetsRef = useRef<Set<string>>(new Set());
 
   const [data, setData] = useState<CanvasData>({
     nodes: [],
@@ -625,6 +628,8 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
   }
 
   function pollNodeGeneration(nodeId: string, generationId: string, kind: ModelKind) {
+    // Guards against overlapping ticks (slow requests) finalising twice.
+    let finished = false;
     const stop = () => {
       const timer = pollsRef.current.get(nodeId);
       if (timer) clearInterval(timer);
@@ -632,11 +637,14 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
     };
 
     const tick = async () => {
+      if (finished) return;
       try {
         const dataRes = await apiGet<{ generation: GenerationDetail; asset: AssetItem | null }>(
           `/api/generations/${generationId}`,
         );
+        if (finished) return;
         if (dataRes.generation.status === "succeeded" && dataRes.asset) {
+          finished = true;
           stop();
           setNodeGen((prev) => {
             const next = { ...prev };
@@ -645,6 +653,7 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
           });
           addGeneratedNode(nodeId, dataRes.asset, kind);
         } else if (dataRes.generation.status === "succeeded") {
+          finished = true;
           stop();
           setNodeGen((prev) => ({ ...prev, [nodeId]: "error" }));
           setNodeGenError((prev) => ({
@@ -652,6 +661,7 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
             [nodeId]: dict.canvas.generationFailed,
           }));
         } else if (dataRes.generation.status === "failed") {
+          finished = true;
           stop();
           setNodeGen((prev) => ({ ...prev, [nodeId]: "error" }));
           setNodeGenError((prev) => ({
@@ -664,12 +674,17 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
       }
     };
 
+    const existing = pollsRef.current.get(nodeId);
+    if (existing) clearInterval(existing);
     void tick();
     const timer = setInterval(tick, 2500);
     pollsRef.current.set(nodeId, timer);
   }
 
   function addGeneratedNode(sourceNodeId: string, asset: AssetItem, kind: ModelKind) {
+    if (addedAssetsRef.current.has(asset.id)) return;
+    addedAssetsRef.current.add(asset.id);
+
     const source = dataRef.current.nodes.find((node) => node.id === sourceNodeId);
     const width = kind === "video" ? 360 : 320;
     const height = kind === "video" ? 220 : 320;
@@ -686,6 +701,7 @@ export function CanvasEditor({ canvasId }: { canvasId: string }) {
       z: Date.now(),
     };
     setData((prev) => {
+      if (prev.nodes.some((item) => item.assetId === asset.id)) return prev;
       const exists = prev.edges.some((edge) => edge.from === sourceNodeId && edge.to === node.id);
       return {
         ...prev,
@@ -1161,6 +1177,7 @@ function CanvasNodeView({
                   event.stopPropagation();
                   onDuplicate();
                 }}
+                onPointerDown={(event) => event.stopPropagation()}
                 title={dict.canvas.duplicate}
                 className="rounded p-0.5 text-zinc-500 opacity-0 transition hover:text-white group-hover:opacity-100"
               >
@@ -1171,6 +1188,7 @@ function CanvasNodeView({
                   event.stopPropagation();
                   onDelete();
                 }}
+                onPointerDown={(event) => event.stopPropagation()}
                 title={dict.canvas.deleteNode}
                 className="rounded p-0.5 text-zinc-500 opacity-0 transition hover:text-red-300 group-hover:opacity-100"
               >
@@ -1247,6 +1265,7 @@ function CanvasNodeView({
                   event.stopPropagation();
                   onDuplicate();
                 }}
+                onPointerDown={(event) => event.stopPropagation()}
                 title={dict.canvas.duplicate}
                 className="rounded-lg bg-black/60 p-1.5 text-white backdrop-blur transition hover:bg-violet-500/80"
               >
@@ -1257,6 +1276,7 @@ function CanvasNodeView({
                   event.stopPropagation();
                   onDelete();
                 }}
+                onPointerDown={(event) => event.stopPropagation()}
                 title={dict.canvas.deleteNode}
                 className="rounded-lg bg-black/60 p-1.5 text-white backdrop-blur transition hover:bg-red-500/80"
               >
