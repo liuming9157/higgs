@@ -86,7 +86,7 @@ export function CanvasList() {
         </div>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {canvases.map((canvas, index) => (
+          {canvases.map((canvas) => (
             <div
               key={canvas.id}
               className="group overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:border-violet-400/30"
@@ -95,12 +95,26 @@ export function CanvasList() {
                 onClick={() => router.push(`/canvas/${canvas.id}`)}
                 className="relative block aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-violet-600/20 via-fuchsia-600/10 to-cyan-600/10"
               >
-                <div className="absolute inset-0 bg-grid opacity-30" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Frame className="h-8 w-8 text-white/40 transition group-hover:scale-110 group-hover:text-white/70" />
-                </div>
+                {canvas.thumbnailUrl ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={canvas.thumbnailUrl}
+                      alt={canvas.title}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                  </>
+                ) : (
+                  <>
+                    <div className="absolute inset-0 bg-grid opacity-30" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Frame className="h-8 w-8 text-white/40 transition group-hover:scale-110 group-hover:text-white/70" />
+                    </div>
+                  </>
+                )}
                 <span className="absolute bottom-2 right-2 rounded-md bg-black/50 px-1.5 py-0.5 text-[9px] text-white/70 backdrop-blur">
-                  {index % 4 === 0 ? "∞" : ""}
+                  ∞
                 </span>
               </button>
               <div className="flex items-center justify-between gap-2 p-3">

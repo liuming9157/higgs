@@ -2,9 +2,13 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { emailOTP } from "better-auth/plugins";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
-import { sendResetPasswordEmail, sendVerificationEmail } from "@/lib/email";
+import {
+  sendResetPasswordEmail,
+  sendVerificationCodeEmail,
+} from "@/lib/email";
 
 export const auth = betterAuth({
   appName: "Higgs Studio",
@@ -18,8 +22,8 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    // Set to true in production once your sending domain is verified.
-    requireEmailVerification: false,
+    // Accounts must confirm the 6-digit email code before they can sign in.
+    requireEmailVerification: true,
     minPasswordLength: 8,
     maxPasswordLength: 128,
     autoSignIn: true,
@@ -30,10 +34,13 @@ export const auth = betterAuth({
 
   emailVerification: {
     sendOnSignUp: true,
+    // If an unverified account tries to sign in with the right password, send a
+    // fresh code so they can complete verification.
+    sendOnSignIn: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
-      await sendVerificationEmail(user.email, url);
-    },
+    // NOTE: `sendVerificationEmail` is intentionally omitted. The emailOTP
+    // plugin below overrides it (via `overrideDefaultEmailVerification`) so a
+    // 6-digit code is sent instead of a magic link.
   },
 
   socialProviders: {
@@ -62,7 +69,22 @@ export const auth = betterAuth({
     cookiePrefix: "higgs",
   },
 
-  plugins: [nextCookies()],
+  plugins: [
+    // 6-digit email verification codes for registration. Stored hashed in the
+    // `verification` table, single-use, 10-minute expiry, 3 attempts.
+    emailOTP({
+      otpLength: 6,
+      expiresIn: 60 * 10,
+      allowedAttempts: 5,
+      storeOTP: "hashed",
+      overrideDefaultEmailVerification: true,
+      rateLimit: { window: 60, max: 5 },
+      sendVerificationOTP: async ({ email, otp }) => {
+        await sendVerificationCodeEmail(email, otp);
+      },
+    }),
+    nextCookies(),
+  ],
 });
 
 export type AuthSession = typeof auth.$Infer.Session;

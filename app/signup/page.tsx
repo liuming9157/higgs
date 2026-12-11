@@ -3,10 +3,11 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Gift } from "lucide-react";
+import { AlertCircle, ArrowLeft, Gift } from "lucide-react";
 import { signUp, signIn } from "@/lib/auth-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { VerifyCodeForm } from "@/components/auth/verify-code-form";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -31,24 +32,26 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [step, setStep] = useState<"details" | "verify">("details");
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     setLoading(true);
     try {
+      // Creates the (unverified) account and emails a 6-digit code. With
+      // requireEmailVerification enabled, no session is issued yet.
       const result = await signUp.email({
         name,
         email,
         password,
-        callbackURL: "/verify-email",
+        callbackURL: "/dashboard",
       });
       if (result.error) {
         setError(result.error.message ?? dict.errors.generic);
         return;
       }
-      router.push("/dashboard");
-      router.refresh();
+      setStep("verify");
     } catch {
       setError(dict.errors.generic);
     } finally {
@@ -65,6 +68,36 @@ export default function SignupPage() {
       setError(dict.errors.generic);
       setGoogleLoading(false);
     }
+  }
+
+  if (step === "verify") {
+    return (
+      <AuthShell
+        title={dict.auth.verifyCodeTitle}
+        subtitle={dict.auth.verifyCodeSubtitle}
+        footer={
+          <button
+            type="button"
+            onClick={() => {
+              setStep("details");
+              setError(null);
+            }}
+            className="inline-flex items-center gap-1.5 font-medium text-violet-300 hover:text-violet-200"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {dict.auth.changeEmail}
+          </button>
+        }
+      >
+        <VerifyCodeForm
+          email={email}
+          onVerified={() => {
+            router.push("/dashboard");
+            router.refresh();
+          }}
+        />
+      </AuthShell>
+    );
   }
 
   return (

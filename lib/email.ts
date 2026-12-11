@@ -74,6 +74,33 @@ export async function sendVerificationEmail(to: string, url: string) {
   });
 }
 
+/**
+ * Send a 6-digit verification code used during registration.
+ * The code is displayed prominently and also included in the plain-text part
+ * so it works in clients that strip HTML.
+ */
+export async function sendVerificationCodeEmail(to: string, code: string) {
+  const digits = code
+    .split("")
+    .map(
+      (digit) =>
+        `<span style="display:inline-block;width:40px;height:52px;line-height:52px;margin:0 4px;text-align:center;font-size:26px;font-weight:700;letter-spacing:0;color:#ffffff;background:#1f1f2e;border:1px solid #34344a;border-radius:10px;">${digit}</span>`,
+    )
+    .join("");
+
+  await send({
+    to,
+    subject: `Your Higgs Studio verification code is ${code}`,
+    html: shell(
+      "Verify your email",
+      `Welcome to Higgs Studio! Enter the 6-digit code below to verify your email address. It expires in 10 minutes.
+       <div style="margin:24px 0;text-align:center;">${digits}</div>
+       If you didn't request this code, you can safely ignore this email.`,
+    ),
+    text: `Your Higgs Studio verification code is ${code}. It expires in 10 minutes.`,
+  });
+}
+
 export async function sendResetPasswordEmail(to: string, url: string) {
   await send({
     to,

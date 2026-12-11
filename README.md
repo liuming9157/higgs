@@ -6,7 +6,7 @@ An AI image & video generation studio inspired by Higgsfield — built with **Ne
 
 ## Features
 
-- **Auth** — Google OAuth + email/password via [Better Auth](https://better-auth.com), with transactional email (verification + password reset) delivered through [Resend](https://resend.com).
+- **Auth** — Google OAuth + email/password via [Better Auth](https://better-auth.com). Registration is confirmed with a **6-digit email verification code** and unverified accounts cannot sign in; verification codes and password-reset emails are delivered through [Resend](https://resend.com).
 - **Payments** — Stripe Checkout (one-time credit packs + monthly subscriptions), webhook bookkeeping, billing portal, and receipts by email.
 - **i18n** — English + 中文, defaults to **English**. Auto-detects the browser language on first visit (any `zh-*` → Chinese, otherwise English), then remembers an explicit choice in a cookie.
 - **AI models**
@@ -164,4 +164,4 @@ When Stripe keys are placeholders, checkout runs in a **development simulation**
 
 - Uploaded and generated media is written through `lib/storage.ts` (local by default) and can instead go to S3, Alibaba Cloud OSS or Vercel Blob via `STORAGE_DRIVER`.
 - Reading the session happens in API routes and a client-side guard, so pages stay renderable under Cache Components without extra `Suspense` plumbing.
-- To require email verification before sign-in, set `requireEmailVerification: true` in `lib/auth.ts` after verifying your Resend sending domain.
+- Email verification uses 6-digit codes via the Better Auth `emailOTP` plugin (`requireEmailVerification: true`), so unverified accounts cannot sign in. Codes expire in 10 minutes and are stored hashed.
