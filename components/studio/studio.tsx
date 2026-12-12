@@ -27,6 +27,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { AddToCanvasButton } from "@/components/canvas/add-to-canvas-button";
 import { GenerationCard } from "./generation-card";
+import { ReferencePicker } from "./reference-picker";
 import type { AssetItem, GenerationDetail, GenerationListItem, MeResponse } from "@/lib/types";
 
 interface FormState {
@@ -78,6 +79,8 @@ export function Studio() {
   const [referenceImages, setReferenceImages] = useState<ReferenceItem[]>([]);
   const [referenceVideos, setReferenceVideos] = useState<ReferenceItem[]>([]);
   const [uploadingRef, setUploadingRef] = useState<"image" | "video" | null>(null);
+  const [pickerKind, setPickerKind] = useState<"image" | "video" | null>(null);
+  const [assetsVersion, setAssetsVersion] = useState(0);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -231,8 +234,40 @@ export function Studio() {
       setError(err instanceof Error ? err.message : dict.errors.uploadFailed);
     } finally {
       setUploadingRef(null);
+      setAssetsVersion((version) => version + 1);
       if (imageInputRef.current) imageInputRef.current.value = "";
       if (videoInputRef.current) videoInputRef.current.value = "";
+    }
+  }
+
+  function toggleAssetReference(asset: AssetItem) {
+    const kind = asset.kind;
+    const current = kind === "image" ? referenceImages : referenceVideos;
+    if (current.some((item) => item.id === asset.id)) {
+      removeReference(kind, asset.id);
+      return;
+    }
+    const max = kind === "image" ? MAX_REFERENCE_IMAGES : MAX_REFERENCE_VIDEOS;
+    if (current.length >= max) {
+      setError(
+        dict.studio.referenceLimit.replace(
+          "{kind}",
+          kind === "image" ? dict.studio.referenceImage : dict.studio.referenceVideo,
+        ),
+      );
+      return;
+    }
+    setError(null);
+    const item: ReferenceItem = {
+      id: asset.id,
+      url: asset.url,
+      kind,
+      name: asset.prompt ?? asset.id,
+    };
+    if (kind === "image") {
+      setReferenceImages((prev) => [...prev, item]);
+    } else {
+      setReferenceVideos((prev) => [...prev, item]);
     }
   }
 
@@ -380,7 +415,7 @@ export function Studio() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => imageInputRef.current?.click()}
+                onClick={() => setPickerKind("image")}
                 disabled={uploadingRef !== null || referenceImages.length >= MAX_REFERENCE_IMAGES}
               >
                 {uploadingRef === "image" ? (
@@ -399,7 +434,7 @@ export function Studio() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => videoInputRef.current?.click()}
+                  onClick={() => setPickerKind("video")}
                   disabled={uploadingRef !== null || referenceVideos.length >= MAX_REFERENCE_VIDEOS}
                 >
                   {uploadingRef === "video" ? (
@@ -732,6 +767,22 @@ export function Studio() {
           ))}
         </div>
       )}
+
+      <ReferencePicker
+        open={pickerKind !== null}
+        onClose={() => setPickerKind(null)}
+        kind={pickerKind ?? "image"}
+        selectedIds={(pickerKind === "video" ? referenceVideos : referenceImages).map(
+          (item) => item.id,
+        )}
+        max={pickerKind === "video" ? MAX_REFERENCE_VIDEOS : MAX_REFERENCE_IMAGES}
+        refreshToken={assetsVersion}
+        uploading={uploadingRef !== null}
+        onToggle={toggleAssetReference}
+        onUpload={() =>
+          (pickerKind === "video" ? videoInputRef : imageInputRef).current?.click()
+        }
+      />
     </div>
   );
 }

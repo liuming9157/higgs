@@ -42,9 +42,12 @@ export default function LoginPage() {
         callbackURL: "/dashboard",
       });
       if (result.error) {
-        // Unverified accounts cannot sign in: send them to enter the emailed code.
+        // Unverified accounts cannot sign in. No code is emailed on sign-in;
+        // the verification page asks them to request one explicitly.
         if (result.error.code === "EMAIL_NOT_VERIFIED") {
-          router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+          router.push(
+            `/verify-email?email=${encodeURIComponent(email)}&from=login`,
+          );
           return;
         }
         setError(result.error.message ?? dict.auth.invalidCredentials);

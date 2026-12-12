@@ -35,9 +35,10 @@ export const auth = betterAuth({
 
   emailVerification: {
     sendOnSignUp: true,
-    // If an unverified account tries to sign in with the right password, send a
-    // fresh code so they can complete verification.
-    sendOnSignIn: true,
+    // Do not email a code on a sign-in attempt. Unverified accounts stay unable
+    // to sign in and must enter the code sent at sign-up, or explicitly request
+    // a new one from the verification page.
+    sendOnSignIn: false,
     autoSignInAfterVerification: true,
     // NOTE: `sendVerificationEmail` is intentionally omitted. The emailOTP
     // plugin below overrides it (via `overrideDefaultEmailVerification`) so a

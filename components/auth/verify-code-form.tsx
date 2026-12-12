@@ -19,10 +19,13 @@ export function VerifyCodeForm({
   email,
   onVerified,
   redirectTo = "/dashboard",
+  codeSent = true,
 }: {
   email: string;
   onVerified?: () => void;
   redirectTo?: string;
+  /** Whether a code was already emailed (false when arriving from sign-in). */
+  codeSent?: boolean;
 }) {
   const { dict } = useI18n();
   const router = useRouter();
@@ -32,6 +35,7 @@ export function VerifyCodeForm({
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
+  const [hasSent, setHasSent] = useState(codeSent);
   const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
@@ -83,6 +87,7 @@ export function VerifyCodeForm({
         return;
       }
       setResent(true);
+      setHasSent(true);
       setCooldown(RESEND_COOLDOWN_SECONDS);
     } catch {
       setError(dict.errors.generic);
@@ -104,7 +109,11 @@ export function VerifyCodeForm({
     <div className="space-y-5">
       <div className="flex items-start gap-2 rounded-xl border border-violet-500/20 bg-violet-500/10 px-3 py-3 text-sm text-violet-200">
         <MailCheck className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{dict.auth.codeSentTo.replace("{email}", email)}</span>
+        <span>
+          {hasSent
+            ? dict.auth.codeSentTo.replace("{email}", email)
+            : dict.auth.codeNotSent}
+        </span>
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
@@ -155,7 +164,9 @@ export function VerifyCodeForm({
             ? dict.auth.sendingCode
             : cooldown > 0
               ? dict.auth.resendIn.replace("{s}", String(cooldown))
-              : dict.auth.resendCode}
+              : hasSent
+                ? dict.auth.resendCode
+                : dict.auth.sendCode}
         </button>
       </div>
     </div>

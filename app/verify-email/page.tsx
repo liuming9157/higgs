@@ -38,6 +38,9 @@ function VerifyEmailContent() {
 
   const queryEmail = searchParams.get("email") ?? "";
   const failed = Boolean(searchParams.get("error"));
+  // Sign-in no longer emails a code, so arriving from login means the user must
+  // request one explicitly.
+  const fromLogin = searchParams.get("from") === "login";
   const email = queryEmail || submittedEmail || session?.user?.email || "";
   const alreadyVerified = Boolean(session?.user?.emailVerified);
 
@@ -64,7 +67,7 @@ function VerifyEmailContent() {
   return (
     <AuthShell
       title={dict.auth.verifyTitle}
-      subtitle={dict.auth.verifySubtitle}
+      subtitle={fromLogin ? dict.auth.emailNotVerified : dict.auth.verifySubtitle}
       footer={
         <Link href="/dashboard" className="font-medium text-violet-300 hover:text-violet-200">
           {dict.nav.dashboard}
@@ -87,7 +90,7 @@ function VerifyEmailContent() {
           {dict.auth.verifyFailed}
         </div>
       ) : email ? (
-        <VerifyCodeForm email={email} />
+        <VerifyCodeForm email={email} codeSent={!fromLogin} />
       ) : (
         <form onSubmit={onStart} className="space-y-4">
           <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 text-xs text-zinc-300">
