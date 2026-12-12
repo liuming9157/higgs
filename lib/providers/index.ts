@@ -1,6 +1,7 @@
 import "server-only";
-import { env } from "@/lib/env";
 import { mockProvider } from "./mock";
+import { metasoVideo } from "./metaso";
+import { metasoModelIdFor, resolveProvider, type ProviderRoute } from "./routing";
 import {
   agnesImage,
   agnesVideo,
@@ -19,6 +20,7 @@ import type {
   ProviderPollResult,
   ProviderSubmitResult,
 } from "./types";
+import { ProviderConfigError } from "./types";
 
 const REAL_PROVIDERS: Record<string, AIProvider> = {
   "seedance-2.5": volcengineVideo,
@@ -33,26 +35,48 @@ const REAL_PROVIDERS: Record<string, AIProvider> = {
   "happywan-image": happywanImage,
 };
 
-export function getProvider(modelId: string): AIProvider {
-  // Mock mode keeps the whole product functional with placeholder keys.
-  if (env.aiMockMode) return mockProvider;
+export function getProvider(modelId: string, route?: ProviderRoute): AIProvider {
+  // Explicit routes come from persisted generations; a new submission resolves
+  // mock/native/metaso from the environment.
+  const chosen = route ?? resolveProvider(modelId);
+
+  if (chosen === "mock") return mockProvider;
+
+  if (chosen === "metaso") {
+    if (!metasoModelIdFor(modelId)) {
+      throw new ProviderConfigError(
+        `Metaso does not support model "${modelId}". Switch AI_VIDEO_PROVIDER or the per-model override to native.`,
+      );
+    }
+    return metasoVideo;
+  }
+
   const provider = REAL_PROVIDERS[modelId];
   if (!provider) {
-    throw new Error(`No provider configured for model "${modelId}"`);
+    throw new ProviderConfigError(`No provider configured for model "${modelId}"`);
   }
   return provider;
 }
 
-export function submitGeneration(req: GenerationRequest): Promise<ProviderSubmitResult> {
-  return getProvider(req.model).submit(req);
+export function submitGeneration(
+  req: GenerationRequest,
+  route?: ProviderRoute,
+): Promise<ProviderSubmitResult> {
+  return getProvider(req.model, route).submit(req);
 }
 
 export function pollGeneration(
   req: GenerationRequest,
   providerJobId: string,
+  route?: ProviderRoute,
 ): Promise<ProviderPollResult> {
-  return getProvider(req.model).poll(req, providerJobId);
+  return getProvider(req.model, route).poll(req, providerJobId);
 }
 
-export type { AIProvider, GenerationRequest, ProviderPollResult, ProviderSubmitResult };
-export { ProviderNotConfiguredError } from "./real";
+export type { AIProvider, GenerationRequest, ProviderPollResult, ProviderSubmitResult, ProviderRoute };
+export {
+  ProviderConfigError,
+  ProviderNotConfiguredError,
+  ProviderRequestError,
+  SYNC_JOB_ID,
+} from "./types";

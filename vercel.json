@@ -1,0 +1,14 @@
+{
+  "functions": {
+    "app/api/queues/generation-reconcile/route.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "generation-reconcile",
+          "maxDeliveries": 25
+        }
+      ]
+    }
+  }
+}

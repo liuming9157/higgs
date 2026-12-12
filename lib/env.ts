@@ -18,6 +18,19 @@ function bool(key: string, fallback = false): boolean {
   return value === "true" || value === "1";
 }
 
+function choice<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  const value = str(key).toLowerCase();
+  return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+/** Comma-separated list, e.g. `AI_VIDEO_NATIVE_MODELS="seedance-2.5,minimax-h3"`. */
+function list(key: string): string[] {
+  return str(key)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 const appName = str("NEXT_PUBLIC_APP_NAME", "Higgs Studio");
 
 export const env = {
@@ -83,6 +96,11 @@ export const env = {
     imageModelId: str("HAPPYWAN_IMAGE_MODEL_ID", "wanx2.1-t2i-turbo"),
     videoModelId: str("HAPPYWAN_VIDEO_MODEL_ID", "wan2.2-t2v-plus"),
   },
+  // Metaso (秘塔) unified video gateway — MiniMax-H3, HappyWan and Seedance.
+  metaso: {
+    apiKey: str("METASO_API_KEY"),
+    baseUrl: str("METASO_BASE_URL", "https://metaso.cn"),
+  },
 
   /**
    * Storage backends for user uploads and generated media.
@@ -118,6 +136,34 @@ export const env = {
   },
 
   aiMockMode: bool("AI_MOCK_MODE", true),
+
+  /**
+   * Video provider routing. `metaso` is the default gateway; `native` keeps
+   * each model on its original vendor. The comma-separated lists override the
+   * global switch per model id (native wins if both lists name the same model).
+   */
+  aiVideoProvider: choice("AI_VIDEO_PROVIDER", ["metaso", "native"] as const, "metaso"),
+  aiVideoNativeModels: list("AI_VIDEO_NATIVE_MODELS"),
+  aiVideoMetasoModels: list("AI_VIDEO_METASO_MODELS"),
+
+  /**
+   * Server-side compensation for generations whose browser polling stopped.
+   * `none` disables the queue entirely (the browser route still reconciles).
+   */
+  reconcile: {
+    driver: choice(
+      "RECONCILE_QUEUE_DRIVER",
+      ["none", "vercel", "cloudflare"] as const,
+      "none",
+    ),
+    /** Shared secret for the internal Cloudflare-consumer callback. */
+    secret: str("RECONCILE_SECRET"),
+    cloudflare: {
+      accountId: str("CLOUDFLARE_ACCOUNT_ID"),
+      queueId: str("CLOUDFLARE_QUEUE_ID"),
+      apiToken: str("CLOUDFLARE_API_TOKEN"),
+    },
+  },
 } as const;
 
 export function hasKey(value: string): boolean {

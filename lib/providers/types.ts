@@ -1,5 +1,39 @@
 import type { ModelKind } from "@/lib/models";
 
+/** Job id used by adapters that perform the generation inside `poll()`. */
+export const SYNC_JOB_ID = "sync";
+
+export class ProviderNotConfiguredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderNotConfiguredError";
+  }
+}
+
+/** A provider/model routing mistake. Retrying cannot fix it. */
+export class ProviderConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderConfigError";
+  }
+}
+
+/** A failed provider HTTP call, with enough context to classify retries. */
+export class ProviderRequestError extends Error {
+  status?: number;
+  retryAfterSeconds?: number;
+
+  constructor(
+    message: string,
+    options: { status?: number; retryAfterSeconds?: number } = {},
+  ) {
+    super(message);
+    this.name = "ProviderRequestError";
+    this.status = options.status;
+    this.retryAfterSeconds = options.retryAfterSeconds;
+  }
+}
+
 export interface GenerationRequest {
   /** The generation row id (used to build deterministic mock assets). */
   id: string;

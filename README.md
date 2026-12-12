@@ -61,6 +61,11 @@ Key variables:
 | `VOLCENGINE_API_KEY`, `MAGI_API_KEY`, `MINIMAX_API_KEY`, `NANOBANANA_API_KEY`, `OPENAI_API_KEY` | AI providers |
 | `AGNES_API_KEY` / `AGNES_BASE_URL` / `AGNES_IMAGE_MODEL_ID` / `AGNES_VIDEO_MODEL_ID` | Agnes AI image + video provider |
 | `HAPPYWAN_API_KEY` (or `DASHSCOPE_API_KEY`) / `HAPPYWAN_BASE_URL` / `HAPPYWAN_IMAGE_MODEL_ID` / `HAPPYWAN_VIDEO_MODEL_ID` | HappyWan image + video via Alibaba Cloud DashScope (falls back to `DASHSCOPE_*`) |
+| `METASO_API_KEY` / `METASO_BASE_URL` | Metaso unified video gateway (default for `seedance-2.5`, `minimax-h3`, `happywan-video`) |
+| `AI_VIDEO_PROVIDER` / `AI_VIDEO_NATIVE_MODELS` / `AI_VIDEO_METASO_MODELS` | Video provider routing: global `metaso`/`native` switch plus per-model overrides |
+| `RECONCILE_QUEUE_DRIVER` / `RECONCILE_SECRET` | Server-side generation reconciliation queue: `none` \| `vercel` \| `cloudflare` |
+| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_QUEUE_ID` / `CLOUDFLARE_API_TOKEN` | Cloudflare Queues producer when `RECONCILE_QUEUE_DRIVER=cloudflare` |
+| `STORAGE_MIRROR_GENERATED` | Mirror remote provider results into your storage (recommended for Metaso's signed URLs) |
 | `NEXT_PUBLIC_*_NAME` | Optional model display-name overrides for the Studio picker |
 | `STORAGE_DRIVER` | Default media backend: `local` \| `s3` \| `oss` \| `vercel` |
 | `S3_*`, `OSS_*`, `BLOB_READ_WRITE_TOKEN` | Credentials for the cloud storage backends |
@@ -129,8 +134,38 @@ components/
 
 - **Mock mode** (`AI_MOCK_MODE=true`, default) — generates deterministic SVG artwork locally and returns sample video URLs. Jobs are encoded with a readiness timestamp so polling works statelessly.
 - **Live mode** — `lib/providers/real.ts` contains adapters for Volcengine/Ark (SeeDance + Seedream), Sand AI (Magi), MiniMax, Google (NanoBanana), OpenAI (GPT Image), Agnes AI (image + video) and Alibaba Cloud DashScope (HappyWan image + video). Fill in each provider's `*_BASE_URL`, `*_MODEL_ID` and API key. Request/response shapes are best-effort and may need adjustment to your exact provisioned contract.
+- **Metaso gateway (default for video)** — `lib/providers/metaso.ts` serves `seedance-2.5`, `minimax-h3` and `happywan-video` through `https://metaso.cn` with one `METASO_API_KEY`. Other video models keep their native adapters. Image models are unchanged.
+
+Provider routing (`AI_VIDEO_PROVIDER`):
+
+| Setting | Effect |
+| --- | --- |
+| `AI_VIDEO_PROVIDER=metaso` (default) | Metaso-capable video models use the gateway; unsupported models stay native. |
+| `AI_VIDEO_PROVIDER=native` | Every video model uses its original vendor adapter. |
+| `AI_VIDEO_NATIVE_MODELS=seedance-2.5,...` | Force the listed models to native regardless of the global switch. |
+| `AI_VIDEO_METASO_MODELS=minimax-h3,...` | Force the listed models to Metaso when the global switch is native. |
+
+The resolved route is stored in each generation's `params.provider`, so polling keeps using the platform that accepted the job even if the environment changes. Metaso result URLs are time-signed: set `STORAGE_MIRROR_GENERATED=true` or use a non-local `STORAGE_DRIVER` so videos are copied into your own storage. Reference media must be publicly reachable by Metaso, and Metaso does not accept negative prompts (they are ignored for routed models).
 
 Generation flow: `POST /api/generate` deducts credits and submits a job → the client polls `GET /api/generations/[id]` → on success an `assets` row is created and the generation is linked to it; on failure the credits are refunded.
+
+## Generation reconciliation queue
+
+Browser polling is the primary path, but it stops when the user closes the tab or navigates away. Set `RECONCILE_QUEUE_DRIVER` to add a server-side safety net:
+
+- `none` (default) — no queue; behavior is unchanged.
+- `vercel` — `POST /api/generate` publishes to a Vercel Queues topic (`@vercel/queue`); `app/api/queues/generation-reconcile` is the private push consumer. Requires Node 22+ and the `vercel.json` trigger (already checked in).
+- `cloudflare` — the app pushes to Cloudflare Queues over the REST API; the standalone Worker in `workers/reconcile-consumer/` forwards each message to the secret-protected `POST /api/internal/reconcile`.
+
+Both drivers share one idempotent reconciler (`lib/reconcile/reconcile-generation.ts`): it mirrors the result, inserts the asset, conditionally transitions `processing → succeeded/failed`, and refunds exactly once. Polling uses exponential backoff with jitter (image cap 5 min, video cap 15 min), skips terminal rows without calling the provider, and fails timed-out jobs (image 30 min, video 2 h) with a refund. Synchronous image providers additionally use a DB lease so the browser and the queue cannot generate twice concurrently.
+
+Operational notes:
+
+- Metaso returns time-signed result URLs. Keep `STORAGE_MIRROR_GENERATED=true` (or use a non-local `STORAGE_DRIVER`) so assets are copied into durable storage; the reconciler fails rather than storing an expiring URL.
+- The Cloudflare consumer must reach the app over a public URL. Allow Vercel Deployment Protection (use its automation bypass secret) and prefer a DNS-only hostname to avoid Cloudflare's 100-second proxied origin timeout.
+- Queue consumers add Postgres connections (`lib/db` uses `max: 1` per instance); use a pooler such as PgBouncer/Neon/Supabase in production.
+- Vercel Queues messages are tied to the deployment that published them; a deploy mid-flight can strand a message until its TTL. The queue is a safety net, not an exactly-once guarantee.
+- Synchronous image providers (Seedream, NanoBanana, GPT Image, Agnes Image) fail and refund on ambiguous timeouts/5xx instead of retrying, because a retry could generate and charge twice. Rate limits are still retried.
 
 Reference media: the Studio uploads references through `POST /api/upload`, then sends `referenceImages` / `referenceVideos` with the generation. Agnes AI receives them as `extra_body.image` (images) or `mode=reference` + `images` / `video_url` (video); other adapters pass them on a best-effort basis. Image generation never sends reference videos.
 

@@ -1,13 +1,13 @@
 import "server-only";
 import { env, hasKey } from "@/lib/env";
 import { driverFromParams, savePublicFile } from "@/lib/storage";
-import type {
-  AIProvider,
-  GenerationRequest,
-  ProviderPollResult,
-  ProviderSubmitResult,
+import type { AIProvider, GenerationRequest } from "./types";
+import {
+  aspectRatioSize,
+  ProviderNotConfiguredError,
+  ProviderRequestError,
+  SYNC_JOB_ID,
 } from "./types";
-import { aspectRatioSize } from "./types";
 
 /**
  * Real provider adapters.
@@ -17,8 +17,6 @@ import { aspectRatioSize } from "./types";
  * these only run when real credentials are supplied AND `AI_MOCK_MODE=false`.
  * Adjust paths/fields to match the exact contract you are provisioned with.
  */
-
-export class ProviderNotConfiguredError extends Error {}
 
 function assertKey(key: string, label: string) {
   if (!hasKey(key)) {
@@ -32,11 +30,22 @@ async function requestJson(
   url: string,
   init: RequestInit,
   label: string,
+  // Provider responses are vendor-specific; each adapter narrows what it needs.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<any> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(120_000),
+  });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`${label} request failed (${res.status}): ${text.slice(0, 400)}`);
+    const retryAfter = res.headers.get("retry-after");
+    const retryAfterSeconds =
+      retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
+    throw new ProviderRequestError(
+      `${label} request failed (${res.status}): ${text.slice(0, 400)}`,
+      { status: res.status, retryAfterSeconds },
+    );
   }
   return res.json();
 }
@@ -122,7 +131,7 @@ export const volcengineVideo: AIProvider = {
 export const seedreamImage: AIProvider = {
   async submit() {
     assertKey(env.seedance.apiKey, "VOLCENGINE_API_KEY");
-    return { providerJobId: "sync" };
+    return { providerJobId: SYNC_JOB_ID };
   },
   async poll(req) {
     assertKey(env.seedance.apiKey, "VOLCENGINE_API_KEY");
@@ -151,7 +160,7 @@ export const seedreamImage: AIProvider = {
     const url = item.b64_json
       ? await saveBase64(req.id, item.b64_json, "image/png", driverFromParams(req.params))
       : (item.url ?? data.url);
-    if (!url) return { status: "processing" };
+    if (!url) return { status: "failed", error: "Seedream returned no image" };
     return {
       status: "succeeded",
       asset: {
@@ -273,7 +282,7 @@ export const minimaxVideo: AIProvider = {
 export const nanobananaImage: AIProvider = {
   async submit() {
     assertKey(env.nanobanana.apiKey, "NANOBANANA_API_KEY");
-    return { providerJobId: "sync" };
+    return { providerJobId: SYNC_JOB_ID };
   },
   async poll(req) {
     assertKey(env.nanobanana.apiKey, "NANOBANANA_API_KEY");
@@ -298,8 +307,12 @@ export const nanobananaImage: AIProvider = {
       "NanoBanana",
     );
     const parts = data.candidates?.[0]?.content?.parts ?? [];
-    const inline = parts.find((p: any) => p.inlineData?.data);
-    if (!inline) return { status: "processing" };
+    const inline = parts.find(
+      (p: { inlineData?: { data?: string; mimeType?: string } }) => p.inlineData?.data,
+    );
+    if (!inline?.inlineData?.data) {
+      return { status: "failed", error: "NanoBanana returned no image" };
+    }
     const mime = inline.inlineData.mimeType ?? "image/png";
     const url = await saveBase64(req.id, inline.inlineData.data, mime, driverFromParams(req.params));
     return {
@@ -322,7 +335,7 @@ export const nanobananaImage: AIProvider = {
 export const gptImage: AIProvider = {
   async submit() {
     assertKey(env.openai.apiKey, "OPENAI_API_KEY");
-    return { providerJobId: "sync" };
+    return { providerJobId: SYNC_JOB_ID };
   },
   async poll(req) {
     assertKey(env.openai.apiKey, "OPENAI_API_KEY");
@@ -349,7 +362,7 @@ export const gptImage: AIProvider = {
     const url = item.b64_json
       ? await saveBase64(req.id, item.b64_json, "image/png", driverFromParams(req.params))
       : item.url;
-    if (!url) return { status: "processing" };
+    if (!url) return { status: "failed", error: "GPT Image returned no image" };
     return {
       status: "succeeded",
       asset: {
@@ -401,7 +414,7 @@ function agnesVideoSize(req: GenerationRequest): string {
 export const agnesImage: AIProvider = {
   async submit() {
     assertKey(env.agnes.apiKey, "AGNES_API_KEY");
-    return { providerJobId: "sync" };
+    return { providerJobId: SYNC_JOB_ID };
   },
   async poll(req) {
     assertKey(env.agnes.apiKey, "AGNES_API_KEY");
@@ -430,7 +443,7 @@ export const agnesImage: AIProvider = {
     if (!url && item.b64_json) {
       url = await saveBase64(req.id, item.b64_json, "image/png", driverFromParams(req.params));
     }
-    if (!url) return { status: "processing" };
+    if (!url) return { status: "failed", error: "Agnes Image returned no image" };
 
     const [width, height] = size.split("x").map(Number);
     return {

@@ -1,0 +1,17 @@
+name = "higgs-reconcile-consumer"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[queues.consumers]]
+queue = "generation-reconcile"
+max_batch_size = 10
+max_batch_timeout = 10
+max_retries = 20
+dead_letter_queue = "generation-reconcile-dlq"
+
+[vars]
+APP_URL = "https://your-app.example.com"
+
+# Secrets (do not put them in this file):
+#   npx wrangler secret put RECONCILE_SECRET
+#   npx wrangler secret put VERCEL_BYPASS_SECRET   # optional, protected hosts

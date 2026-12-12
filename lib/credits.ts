@@ -41,3 +41,23 @@ export async function addCredits(userId: string, amount: number): Promise<number
     .returning({ credits: user.credits });
   return rows[0]?.credits ?? 0;
 }
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Transaction-aware credit refund. Must use the transaction executor: with
+ * `postgres-js` `max: 1`, calling the global `db` inside a transaction waits
+ * forever for the only connection.
+ */
+export async function addCreditsTx(
+  tx: Tx,
+  userId: string,
+  amount: number,
+): Promise<number> {
+  const rows = await tx
+    .update(user)
+    .set({ credits: sql`${user.credits} + ${amount}`, updatedAt: new Date() })
+    .where(eq(user.id, userId))
+    .returning({ credits: user.credits });
+  return rows[0]?.credits ?? 0;
+}

@@ -1,14 +1,24 @@
 import { MODELS } from "@/lib/models";
 import { APP_DESCRIPTION, APP_NAME, APP_URL } from "@/lib/app";
+import { resolveProvider } from "@/lib/providers/routing";
 
 /**
  * `llms.txt` — a compact, machine-readable overview for generative/answer
  * engines (GEO). Served dynamically so it always reflects the configured app
  * name and the current model catalogue.
  */
+function providerLabel(model: (typeof MODELS)[number]): string {
+  if (model.kind !== "video") return model.provider;
+  try {
+    return resolveProvider(model.id) === "metaso" ? "metaso" : model.provider;
+  } catch {
+    return model.provider;
+  }
+}
+
 export function GET() {
   const videoModels = MODELS.filter((m) => m.kind === "video")
-    .map((m) => `- ${m.name} (${m.provider}, ${m.credits} credits/generation) — ${m.tagline.en}`)
+    .map((m) => `- ${m.name} (${providerLabel(m)}, ${m.credits} credits/generation) — ${m.tagline.en}`)
     .join("\n");
   const imageModels = MODELS.filter((m) => m.kind === "image")
     .map((m) => `- ${m.name} (${m.provider}, ${m.credits} credits/generation) — ${m.tagline.en}`)

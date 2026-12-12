@@ -6,6 +6,9 @@ import { generations } from "@/lib/db/schema";
 import { getModel } from "@/lib/models";
 import { addCredits, deductCredits } from "@/lib/credits";
 import { submitGeneration } from "@/lib/providers";
+import { resolveProvider, type ProviderRoute } from "@/lib/providers/routing";
+import { enqueueGenerationReconcile } from "@/lib/reconcile/queue";
+import { failGeneration } from "@/lib/reconcile/reconcile-generation";
 import { getSessionUser } from "@/lib/session";
 import { badRequest, json, serverError, unauthorized } from "@/lib/api";
 
@@ -42,10 +45,23 @@ export async function POST(request: Request) {
     return badRequest("Prompt is too long for this model", "prompt_too_long");
   }
 
+  // Freeze the provider route on the generation so polling stays on the same
+  // platform even if the environment changes mid-flight.
+  let route: ProviderRoute;
+  try {
+    route = resolveProvider(model.id);
+  } catch (error) {
+    return badRequest(
+      error instanceof Error ? error.message : "Invalid provider configuration",
+      "provider_config",
+    );
+  }
+
   const params: Record<string, unknown> = {
     aspectRatio: body.aspectRatio ?? model.aspectRatios[0],
     resolution: body.resolution ?? model.resolutions?.[0],
     duration: body.duration ?? model.durations?.[0],
+    provider: route,
   };
   if (typeof body.seed === "number") params.seed = body.seed;
 
@@ -69,6 +85,7 @@ export async function POST(request: Request) {
   }
 
   const generationId = nanoid();
+  let rowInserted = false;
   try {
     await db.insert(generations).values({
       id: generationId,
@@ -81,6 +98,19 @@ export async function POST(request: Request) {
       status: "processing",
       costCredits: model.credits,
     });
+    rowInserted = true;
+
+    // Enqueue before submit so a request interrupted between the two still
+    // gets compensated. The consumer waits for the job id.
+    try {
+      await enqueueGenerationReconcile({
+        generationId,
+        kind: model.kind,
+        route,
+      });
+    } catch (error) {
+      console.error("[generate] reconcile enqueue failed (non-fatal)", error);
+    }
 
     const submitted = await submitGeneration({
       id: generationId,
@@ -91,7 +121,7 @@ export async function POST(request: Request) {
       params,
       referenceImages,
       referenceVideos,
-    });
+    }, route);
 
     await db
       .update(generations)
@@ -111,21 +141,18 @@ export async function POST(request: Request) {
       credits: remaining,
     });
   } catch (error) {
-    // Refund the credits and record the failure.
-    await addCredits(user.id, model.credits);
-    await db
-      .update(generations)
-      .set({
-        status: "failed",
-        error: error instanceof Error ? error.message : "Generation failed",
-        updatedAt: new Date(),
-      })
-      .where(eq(generations.id, generationId))
-      .catch(() => undefined);
+    const message = error instanceof Error ? error.message : "Generation failed";
+    if (rowInserted) {
+      // Conditional transition + refund: if the queue already finalized the
+      // row, this is a no-op, so credits are never refunded twice.
+      await failGeneration(generationId, message).catch((refundError) => {
+        console.error("[generate] failed to fail/refund generation", refundError);
+      });
+    } else {
+      await addCredits(user.id, model.credits).catch(() => undefined);
+    }
 
     console.error("[generate] failed", error);
-    return serverError(
-      error instanceof Error ? error.message : "Could not start generation",
-    );
+    return serverError(message);
   }
 }
