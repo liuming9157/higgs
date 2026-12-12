@@ -5,13 +5,14 @@ import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
 import { db, schema } from "@/lib/db";
 import { env } from "@/lib/env";
+import { APP_NAME } from "@/lib/app";
 import {
   sendResetPasswordEmail,
   sendVerificationCodeEmail,
 } from "@/lib/email";
 
 export const auth = betterAuth({
-  appName: "Higgs Studio",
+  appName: APP_NAME,
   baseURL: env.betterAuthUrl,
   secret: env.betterAuthSecret,
 

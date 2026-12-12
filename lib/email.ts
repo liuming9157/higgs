@@ -1,8 +1,10 @@
 import "server-only";
 import { Resend } from "resend";
 import { env, hasKey } from "@/lib/env";
+import { APP_NAME, splitAppName } from "@/lib/app";
 
 const resend = hasKey(env.resendApiKey) ? new Resend(env.resendApiKey) : null;
+const { first: brandFirst, rest: brandRest } = splitAppName(APP_NAME);
 
 type SendArgs = {
   to: string;
@@ -43,7 +45,7 @@ const shell = (title: string, body: string, cta?: { label: string; url: string }
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#14141c;border:1px solid #26263a;border-radius:16px;padding:32px;">
           <tr><td>
             <div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;margin-bottom:24px;">
-              <span style="background:linear-gradient(90deg,#8b5cf6,#ec4899);-webkit-background-clip:text;background-clip:text;color:transparent;">Higgs</span> Studio
+              <span style="background:linear-gradient(90deg,#8b5cf6,#ec4899);-webkit-background-clip:text;background-clip:text;color:transparent;">${brandFirst}</span>${brandRest ? ` ${brandRest}` : ""}
             </div>
             <h1 style="font-size:22px;margin:0 0 12px;">${title}</h1>
             <div style="font-size:15px;line-height:1.6;color:#b9b9c9;">${body}</div>
@@ -64,10 +66,10 @@ const shell = (title: string, body: string, cta?: { label: string; url: string }
 export async function sendVerificationEmail(to: string, url: string) {
   await send({
     to,
-    subject: "Verify your email — Higgs Studio",
+    subject: `Verify your email — ${APP_NAME}`,
     html: shell(
       "Verify your email",
-      "Welcome to Higgs Studio! Confirm your email address to activate your account and unlock your starter credits.",
+      `Welcome to ${APP_NAME}! Confirm your email address to activate your account and unlock your starter credits.`,
       { label: "Verify email", url },
     ),
     text: `Verify your email: ${url}`,
@@ -90,21 +92,21 @@ export async function sendVerificationCodeEmail(to: string, code: string) {
 
   await send({
     to,
-    subject: `Your Higgs Studio verification code is ${code}`,
+    subject: `Your ${APP_NAME} verification code is ${code}`,
     html: shell(
       "Verify your email",
-      `Welcome to Higgs Studio! Enter the 6-digit code below to verify your email address. It expires in 10 minutes.
+      `Welcome to ${APP_NAME}! Enter the 6-digit code below to verify your email address. It expires in 10 minutes.
        <div style="margin:24px 0;text-align:center;">${digits}</div>
        If you didn't request this code, you can safely ignore this email.`,
     ),
-    text: `Your Higgs Studio verification code is ${code}. It expires in 10 minutes.`,
+    text: `Your ${APP_NAME} verification code is ${code}. It expires in 10 minutes.`,
   });
 }
 
 export async function sendResetPasswordEmail(to: string, url: string) {
   await send({
     to,
-    subject: "Reset your password — Higgs Studio",
+    subject: `Reset your password — ${APP_NAME}`,
     html: shell(
       "Reset your password",
       "We received a request to reset your password. Click the button below to choose a new one. This link expires in one hour.",
@@ -117,13 +119,13 @@ export async function sendResetPasswordEmail(to: string, url: string) {
 export async function sendWelcomeEmail(to: string, name: string) {
   await send({
     to,
-    subject: "Welcome to Higgs Studio",
+    subject: `Welcome to ${APP_NAME}`,
     html: shell(
       `Welcome, ${name || "creator"}!`,
       "Your account is ready. Start generating stunning images and videos, or open an infinite canvas to explore ideas visually.",
       { label: "Open the studio", url: `${env.appUrl}/studio` },
     ),
-    text: `Welcome to Higgs Studio. Open the studio: ${env.appUrl}/studio`,
+    text: `Welcome to ${APP_NAME}. Open the studio: ${env.appUrl}/studio`,
   });
 }
 
@@ -134,7 +136,7 @@ export async function sendReceiptEmail(
   const amount = (details.amount / 100).toFixed(2);
   await send({
     to,
-    subject: "Your Higgs Studio receipt",
+    subject: `Your ${APP_NAME} receipt`,
     html: shell(
       "Payment received",
       `Thanks for your purchase. We added <strong>${details.credits} credits</strong> to your account. Charged: ${details.currency.toUpperCase()} ${amount}.`,

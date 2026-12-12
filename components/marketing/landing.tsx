@@ -13,6 +13,7 @@ import {
   CircleCheck,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { APP_NAME } from "@/lib/app";
 import { IMAGE_MODELS, VIDEO_MODELS, type ModelDef } from "@/lib/models";
 import { Logo } from "@/components/app/logo";
 import { LocaleSwitcher } from "@/components/i18n/locale-switcher";
@@ -61,6 +62,7 @@ export function Landing() {
           <a href="#models" className="transition hover:text-white">{dict.nav.studio}</a>
           <a href="#features" className="transition hover:text-white">{dict.nav.assets}</a>
           <a href="#canvas" className="transition hover:text-white">{dict.nav.canvas}</a>
+          <a href="#faq" className="transition hover:text-white">{dict.pricing.faqTitle}</a>
           <Link href="/pricing" className="transition hover:text-white">{dict.nav.pricing}</Link>
         </nav>
         <div className="flex items-center gap-2">
@@ -265,6 +267,26 @@ export function Landing() {
         </div>
       </section>
 
+      {/* FAQ */}
+      <section id="faq" className="relative z-10 mx-auto max-w-3xl px-5 py-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{dict.pricing.faqTitle}</h2>
+        </div>
+        <div className="mt-10 space-y-3">
+          {dict.pricing.faq.map((item) => (
+            <details
+              key={item.q}
+              className="rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4"
+            >
+              <summary className="cursor-pointer text-sm font-medium text-white">
+                {item.q}
+              </summary>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-400">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
       {/* CTA */}
       <section className="relative z-10 mx-auto max-w-5xl px-5 py-24 text-center">
         <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
@@ -293,7 +315,7 @@ export function Landing() {
           <div className="flex items-center gap-5">
             <Link href="/pricing" className="transition hover:text-zinc-300">{dict.nav.pricing}</Link>
             <Link href="/login" className="transition hover:text-zinc-300">{dict.common.signIn}</Link>
-            <span>© 2026 Higgs Studio. {dict.landing.footerRights}</span>
+            <span>© 2026 {APP_NAME}. {dict.landing.footerRights}</span>
           </div>
         </div>
       </footer>

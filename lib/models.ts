@@ -6,7 +6,8 @@ export type ProviderId =
   | "minimax"
   | "google"
   | "openai"
-  | "agnes";
+  | "agnes"
+  | "happywan";
 
 export interface ModelDef {
   id: string;
@@ -48,6 +49,8 @@ const MODEL_NAMES = {
   gptImage: envName(process.env.NEXT_PUBLIC_GPT_IMAGE_NAME, "GPT Image 2"),
   agnesVideo: envName(process.env.NEXT_PUBLIC_AGNES_VIDEO_NAME, "Agnes Video 2.5"),
   agnesImage: envName(process.env.NEXT_PUBLIC_AGNES_IMAGE_NAME, "Agnes Image 2.5"),
+  happywanVideo: envName(process.env.NEXT_PUBLIC_HAPPYWAN_VIDEO_NAME, "HappyWan Video"),
+  happywanImage: envName(process.env.NEXT_PUBLIC_HAPPYWAN_IMAGE_NAME, "HappyWan Image"),
 };
 
 export const MODELS: ModelDef[] = [
@@ -187,6 +190,43 @@ export const MODELS: ModelDef[] = [
     aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16"],
     resolutions: ["1K", "2K"],
     maxPromptLength: 2000,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: false,
+  },
+  {
+    id: "happywan-video",
+    kind: "video",
+    name: MODEL_NAMES.happywanVideo,
+    provider: "happywan",
+    tagline: {
+      en: "HappyWan on Alibaba Cloud DashScope — cinematic text and image-to-video.",
+      zh: "阿里云 DashScope 上的 HappyWan——电影级文生视频与图生视频。",
+    },
+    badge: "DashScope",
+    credits: 20,
+    aspectRatios: ["16:9", "9:16", "1:1"],
+    durations: [5, 10],
+    resolutions: ["720P", "1080P"],
+    maxPromptLength: 2000,
+    supportsNegativePrompt: true,
+    supportsReferenceImages: true,
+    supportsReferenceVideos: false,
+  },
+  {
+    id: "happywan-image",
+    kind: "image",
+    name: MODEL_NAMES.happywanImage,
+    provider: "happywan",
+    tagline: {
+      en: "HappyWan on Alibaba Cloud DashScope — high-fidelity text-to-image.",
+      zh: "阿里云 DashScope 上的 HappyWan——高保真文生图。",
+    },
+    badge: "DashScope",
+    credits: 6,
+    aspectRatios: ["1:1", "4:3", "3:4", "16:9", "9:16"],
+    resolutions: ["1K", "2K"],
+    maxPromptLength: 2000,
+    supportsNegativePrompt: true,
     supportsReferenceImages: true,
     supportsReferenceVideos: false,
   },

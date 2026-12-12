@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { APP_NAME } from "@/lib/app";
 import { Logo } from "@/components/app/logo";
 import { LocaleSwitcher } from "@/components/i18n/locale-switcher";
 
@@ -52,7 +53,7 @@ export function AuthShell({
           </div>
         </div>
         <p className="text-xs text-zinc-600">
-          © 2026 Higgs Studio
+          © 2026 {APP_NAME}
         </p>
       </div>
 

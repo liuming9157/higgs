@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Check, Coins, Sparkles, ArrowLeft } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { APP_NAME, APP_URL } from "@/lib/app";
 import { CREDIT_PACKS, SUBSCRIPTION_PLANS } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/app/logo";
@@ -20,8 +21,42 @@ function priceLabel(cents: number) {
 export default function PricingPage() {
   const { dict, locale } = useI18n();
 
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "FAQPage",
+        mainEntity: dict.pricing.faq.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: { "@type": "Answer", text: item.a },
+        })),
+      },
+      {
+        "@type": "Product",
+        name: `${APP_NAME} credits`,
+        description: dict.pricing.subtitle,
+        brand: { "@type": "Brand", name: APP_NAME },
+        offers: CREDIT_PACKS.map((pack) => ({
+          "@type": "Offer",
+          name: pack.name[locale],
+          price: (pack.priceCents / 100).toFixed(2),
+          priceCurrency: pack.currency.toUpperCase(),
+          url: `${APP_URL}/pricing`,
+          availability: "https://schema.org/InStock",
+        })),
+      },
+    ],
+  };
+
   return (
     <div className="relative min-h-screen bg-[#08080c] text-zinc-100">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-32 left-1/3 h-[28rem] w-[28rem] rounded-full bg-violet-600/20 blur-[130px]" />
         <div className="absolute bottom-0 right-1/4 h-[24rem] w-[24rem] rounded-full bg-fuchsia-600/15 blur-[130px]" />
@@ -138,7 +173,7 @@ export default function PricingPage() {
       </main>
 
       <footer className="relative z-10 border-t border-white/10 py-8 text-center text-xs text-zinc-600">
-        © 2026 Higgs Studio. {dict.landing.footerRights}
+        © 2026 {APP_NAME}. {dict.landing.footerRights}
       </footer>
     </div>
   );

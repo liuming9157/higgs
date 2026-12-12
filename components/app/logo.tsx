@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { APP_NAME, splitAppName } from "@/lib/app";
 
 export function Logo({
   className,
@@ -10,6 +11,7 @@ export function Logo({
   href?: string;
   showWordmark?: boolean;
 }) {
+  const { first, rest } = splitAppName(APP_NAME);
   return (
     <Link href={href} className={cn("group inline-flex items-center gap-2", className)}>
       <span className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-orange-400 shadow-lg shadow-violet-900/40">
@@ -28,7 +30,8 @@ export function Logo({
       </span>
       {showWordmark && (
         <span className="text-[15px] font-bold tracking-tight text-white">
-          Higgs<span className="text-zinc-400"> Studio</span>
+          {first}
+          {rest ? <span className="text-zinc-400"> {rest}</span> : null}
         </span>
       )}
     </Link>

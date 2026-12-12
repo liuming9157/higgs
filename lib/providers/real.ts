@@ -507,3 +507,185 @@ export const agnesVideo: AIProvider = {
     };
   },
 };
+
+/* -------------------------------------------------------------------------- */
+/*  Alibaba Cloud DashScope (Model Studio) — HappyWan image & video           */
+/*  Docs: https://help.aliyun.com/zh/model-studio/                             */
+/*  Both surfaces use DashScope's asynchronous task API:                      */
+/*    POST /services/aigc/text2image/image-synthesis  (X-DashScope-Async)     */
+/*    POST /services/aigc/video-generation/video-synthesis                    */
+/*    GET  /tasks/{task_id}  ->  { output: { task_status, results|video_url }} */
+/* -------------------------------------------------------------------------- */
+
+function dashscopeAuthHeaders(): Record<string, string> {
+  return { Authorization: `Bearer ${env.happywan.apiKey}` };
+}
+
+function dashscopeSubmitHeaders(): Record<string, string> {
+  return {
+    ...dashscopeAuthHeaders(),
+    "Content-Type": "application/json",
+    // DashScope async generation requires this header to return a task id.
+    "X-DashScope-Async": "enable",
+  };
+}
+
+/** DashScope image sizes use a `width*height` string. */
+function dashscopeImageSize(req: GenerationRequest): string {
+  const ratio = String(req.params.aspectRatio ?? "1:1");
+  const map: Record<string, string> = {
+    "1:1": "1024*1024",
+    "4:3": "1152*864",
+    "3:4": "864*1152",
+    "16:9": "1280*720",
+    "9:16": "720*1280",
+    "3:2": "1248*832",
+    "2:3": "832*1248",
+  };
+  return map[ratio] ?? "1024*1024";
+}
+
+function dashscopeVideoResolution(req: GenerationRequest): "720P" | "1080P" {
+  return String(req.params.resolution ?? "720P").toUpperCase() === "1080P" ? "1080P" : "720P";
+}
+
+type DashscopeTask = {
+  output?: {
+    task_id?: string;
+    task_status?: string;
+    message?: string;
+    results?: Array<{ url?: string }>;
+    video_url?: string;
+    result?: { url?: string; video_url?: string };
+  };
+  task_id?: string;
+  task_status?: string;
+};
+
+function dashscopeTaskStatus(data: DashscopeTask): string {
+  return String(data.output?.task_status ?? data.task_status ?? "").toUpperCase();
+}
+
+export const happywanImage: AIProvider = {
+  async submit(req) {
+    assertKey(env.happywan.apiKey, "HAPPYWAN_API_KEY (or DASHSCOPE_API_KEY)");
+    const input: Record<string, unknown> = { prompt: req.prompt };
+    if (req.negativePrompt) input.negative_prompt = req.negativePrompt;
+    if (req.referenceImages?.length) input.ref_img = req.referenceImages[0];
+
+    const data = (await requestJson(
+      `${env.happywan.baseUrl}/services/aigc/text2image/image-synthesis`,
+      {
+        method: "POST",
+        headers: dashscopeSubmitHeaders(),
+        body: JSON.stringify({
+          model: env.happywan.imageModelId,
+          input,
+          parameters: { size: dashscopeImageSize(req), n: 1 },
+        }),
+      },
+      "HappyWan Image",
+    )) as DashscopeTask;
+
+    const taskId = data.output?.task_id ?? data.task_id;
+    if (!taskId) throw new Error("HappyWan image submit did not return a task id");
+    return { providerJobId: String(taskId) };
+  },
+  async poll(req, providerJobId) {
+    assertKey(env.happywan.apiKey, "HAPPYWAN_API_KEY (or DASHSCOPE_API_KEY)");
+    const data = (await requestJson(
+      `${env.happywan.baseUrl}/tasks/${encodeURIComponent(providerJobId)}`,
+      { headers: dashscopeAuthHeaders() },
+      "HappyWan Image",
+    )) as DashscopeTask;
+
+    const status = dashscopeTaskStatus(data);
+    if (["PENDING", "RUNNING", "SUSPENDED", "QUEUED"].includes(status)) {
+      return { status: "processing" };
+    }
+    if (["FAILED", "CANCELED", "CANCELLED", "UNKNOWN"].includes(status)) {
+      return { status: "failed", error: data.output?.message ?? "Generation failed" };
+    }
+
+    const url = data.output?.results?.[0]?.url ?? data.output?.result?.url;
+    if (!url) return { status: "processing" };
+
+    const [width, height] = dashscopeImageSize(req).split("*").map(Number);
+    return {
+      status: "succeeded",
+      asset: {
+        url,
+        mimeType: "image/png",
+        width,
+        height,
+        metadata: { provider: "happywan", model: env.happywan.imageModelId },
+      },
+    };
+  },
+};
+
+export const happywanVideo: AIProvider = {
+  async submit(req) {
+    assertKey(env.happywan.apiKey, "HAPPYWAN_API_KEY (or DASHSCOPE_API_KEY)");
+    const input: Record<string, unknown> = { prompt: req.prompt };
+    if (req.negativePrompt) input.negative_prompt = req.negativePrompt;
+    // Wan image-to-video takes a single source frame.
+    if (req.referenceImages?.length) input.img_url = req.referenceImages[0];
+
+    const data = (await requestJson(
+      `${env.happywan.baseUrl}/services/aigc/video-generation/video-synthesis`,
+      {
+        method: "POST",
+        headers: dashscopeSubmitHeaders(),
+        body: JSON.stringify({
+          model: env.happywan.videoModelId,
+          input,
+          parameters: {
+            resolution: dashscopeVideoResolution(req),
+            duration: Number(req.params.duration ?? 5) || 5,
+            prompt_extend: true,
+          },
+        }),
+      },
+      "HappyWan Video",
+    )) as DashscopeTask;
+
+    const taskId = data.output?.task_id ?? data.task_id;
+    if (!taskId) throw new Error("HappyWan video submit did not return a task id");
+    return { providerJobId: String(taskId) };
+  },
+  async poll(req, providerJobId) {
+    assertKey(env.happywan.apiKey, "HAPPYWAN_API_KEY (or DASHSCOPE_API_KEY)");
+    const data = (await requestJson(
+      `${env.happywan.baseUrl}/tasks/${encodeURIComponent(providerJobId)}`,
+      { headers: dashscopeAuthHeaders() },
+      "HappyWan Video",
+    )) as DashscopeTask;
+
+    const status = dashscopeTaskStatus(data);
+    if (["PENDING", "RUNNING", "SUSPENDED", "QUEUED"].includes(status)) {
+      return { status: "processing" };
+    }
+    if (["FAILED", "CANCELED", "CANCELLED", "UNKNOWN"].includes(status)) {
+      return { status: "failed", error: data.output?.message ?? "Generation failed" };
+    }
+
+    const url =
+      data.output?.video_url ??
+      data.output?.result?.video_url ??
+      data.output?.results?.[0]?.url ??
+      data.output?.result?.url;
+    if (!url) return { status: "processing" };
+
+    const duration = Number(req.params.duration ?? 5) || 5;
+    return {
+      status: "succeeded",
+      asset: {
+        url,
+        mimeType: "video/mp4",
+        durationSec: duration,
+        metadata: { provider: "happywan", model: env.happywan.videoModelId },
+      },
+    };
+  },
+};

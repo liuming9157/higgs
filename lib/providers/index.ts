@@ -5,6 +5,8 @@ import {
   agnesImage,
   agnesVideo,
   gptImage,
+  happywanImage,
+  happywanVideo,
   magiVideo,
   minimaxVideo,
   nanobananaImage,
@@ -27,6 +29,8 @@ const REAL_PROVIDERS: Record<string, AIProvider> = {
   "gpt-image-2": gptImage,
   "agnes-video": agnesVideo,
   "agnes-image": agnesImage,
+  "happywan-video": happywanVideo,
+  "happywan-image": happywanImage,
 };
 
 export function getProvider(modelId: string): AIProvider {

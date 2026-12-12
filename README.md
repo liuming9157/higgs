@@ -10,8 +10,8 @@ An AI image & video generation studio inspired by Higgsfield — built with **Ne
 - **Payments** — Stripe Checkout (one-time credit packs + monthly subscriptions), webhook bookkeeping, billing portal, and receipts by email.
 - **i18n** — English + 中文, defaults to **English**. Auto-detects the browser language on first visit (any `zh-*` → Chinese, otherwise English), then remembers an explicit choice in a cookie.
 - **AI models**
-  - Video: **SeeDance 2.5**, **Magi-2**, **Minimax H3**, **Agnes Video 2.5**
-  - Image: **Seedream**, **NanoBanana**, **GPT Image 2**, **Agnes Image 2.5**
+  - Video: **SeeDance 2.5**, **Magi-2**, **Minimax H3**, **Agnes Video 2.5**, **HappyWan Video**
+  - Image: **Seedream**, **NanoBanana**, **GPT Image 2**, **Agnes Image 2.5**, **HappyWan Image**
   - The provider layer is pluggable. While third-party keys are placeholders, `AI_MOCK_MODE=true` simulates real generation locally (deterministic artwork + sample videos) so the whole product is usable end-to-end.
 - **Studio** — prompt box with reference-image / reference-video uploads (multiple each; videos are video-only) and a model picker button. Model display names are configurable via `NEXT_PUBLIC_*_NAME` env vars.
 - **Storage** — uploads and generated media can be saved to **local disk**, **AWS S3**, **Alibaba Cloud OSS**, or **Vercel Blob**. The backend is chosen by the deployment environment (`STORAGE_DRIVER`), not by end users.
@@ -51,6 +51,7 @@ Key variables:
 
 | Variable | Purpose |
 | --- | --- |
+| `NEXT_PUBLIC_APP_NAME` | Product/brand name shown in the UI, emails and SEO metadata (single place to rebrand) |
 | `DATABASE_URL` | PostgreSQL connection string |
 | `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` | Better Auth signing secret + base URL |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth (redirect: `${BETTER_AUTH_URL}/api/auth/callback/google`) |
@@ -59,6 +60,7 @@ Key variables:
 | `STRIPE_PRICE_*` | Stripe price IDs for packs & plans |
 | `VOLCENGINE_API_KEY`, `MAGI_API_KEY`, `MINIMAX_API_KEY`, `NANOBANANA_API_KEY`, `OPENAI_API_KEY` | AI providers |
 | `AGNES_API_KEY` / `AGNES_BASE_URL` / `AGNES_IMAGE_MODEL_ID` / `AGNES_VIDEO_MODEL_ID` | Agnes AI image + video provider |
+| `HAPPYWAN_API_KEY` (or `DASHSCOPE_API_KEY`) / `HAPPYWAN_BASE_URL` / `HAPPYWAN_IMAGE_MODEL_ID` / `HAPPYWAN_VIDEO_MODEL_ID` | HappyWan image + video via Alibaba Cloud DashScope (falls back to `DASHSCOPE_*`) |
 | `NEXT_PUBLIC_*_NAME` | Optional model display-name overrides for the Studio picker |
 | `STORAGE_DRIVER` | Default media backend: `local` \| `s3` \| `oss` \| `vercel` |
 | `S3_*`, `OSS_*`, `BLOB_READ_WRITE_TOKEN` | Credentials for the cloud storage backends |
@@ -126,7 +128,7 @@ components/
 `lib/providers/index.ts` picks a provider per model and respects `AI_MOCK_MODE`:
 
 - **Mock mode** (`AI_MOCK_MODE=true`, default) — generates deterministic SVG artwork locally and returns sample video URLs. Jobs are encoded with a readiness timestamp so polling works statelessly.
-- **Live mode** — `lib/providers/real.ts` contains adapters for Volcengine/Ark (SeeDance + Seedream), Sand AI (Magi), MiniMax, Google (NanoBanana), OpenAI (GPT Image) and Agnes AI (image + video). Fill in each provider's `*_BASE_URL`, `*_MODEL_ID` and API key. Request/response shapes are best-effort and may need adjustment to your exact provisioned contract.
+- **Live mode** — `lib/providers/real.ts` contains adapters for Volcengine/Ark (SeeDance + Seedream), Sand AI (Magi), MiniMax, Google (NanoBanana), OpenAI (GPT Image), Agnes AI (image + video) and Alibaba Cloud DashScope (HappyWan image + video). Fill in each provider's `*_BASE_URL`, `*_MODEL_ID` and API key. Request/response shapes are best-effort and may need adjustment to your exact provisioned contract.
 
 Generation flow: `POST /api/generate` deducts credits and submits a job → the client polls `GET /api/generations/[id]` → on success an `assets` row is created and the generation is linked to it; on failure the credits are refunded.
 
@@ -159,6 +161,17 @@ The backend is configured entirely through environment variables at deploy time 
 Handled events: `checkout.session.completed`, `invoice.paid` (renewals), `customer.subscription.deleted`.
 
 When Stripe keys are placeholders, checkout runs in a **development simulation**: credits are added locally and no network call is made.
+
+## SEO & GEO
+
+The public site ships with search- and answer-engine optimization out of the box:
+
+- **Metadata** — `app/layout.tsx` defines title templates, description, keywords, canonical base, Open Graph and Twitter cards; `app/pricing/layout.tsx` and the marketing page add route-level metadata.
+- **Structured data** — site-wide `Organization`, `WebSite` and `SoftwareApplication` JSON-LD plus `WebPage`/`FAQPage` on the home page and `FAQPage`/`Product` offers on the pricing page.
+- **Crawling** — `app/robots.ts` allows the marketing site, blocks the authenticated app and auth flows, and explicitly welcomes major AI crawlers (GPTBot, ClaudeBot, PerplexityBot, …).
+- **Discovery** — `app/sitemap.ts` lists the indexable routes; `app/manifest.ts` provides the web app manifest.
+- **Social images** — `app/opengraph-image.tsx` and `app/twitter-image.tsx` generate 1200×630 previews with `next/og`.
+- **LLM discovery** — `app/llms.txt/route.ts` serves a machine-readable product summary and model catalogue at `/llms.txt`.
 
 ## Notes
 

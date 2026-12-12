@@ -1,10 +1,12 @@
+import { APP_NAME } from "@/lib/app";
+
 export const en = {
   meta: {
     languageName: "English",
     tagline: "Generate cinematic images & video with AI",
   },
   common: {
-    brand: "Higgs Studio",
+    brand: APP_NAME,
     signIn: "Sign in",
     signUp: "Sign up",
     signOut: "Sign out",
@@ -68,11 +70,11 @@ export const en = {
     heroTitle: "Turn ideas into",
     heroHighlight: "cinematic visuals",
     heroSubtitle:
-      "One studio for stunning images and video. Generate with SeeDance, Magi, Minimax, Seedream, NanoBanana and GPT Image — then compose everything on an infinite canvas.",
+      "One studio for stunning images and video. Generate with SeeDance, Magi, Minimax, Seedream, NanoBanana, GPT Image, Agnes and HappyWan — then compose everything on an infinite canvas.",
     ctaPrimary: "Start creating free",
     ctaSecondary: "Explore the models",
     stats: [
-      { value: "6", label: "frontier models" },
+      { value: "10", label: "frontier models" },
       { value: "120", label: "free credits" },
       { value: "∞", label: "infinite canvas" },
     ],
@@ -81,7 +83,7 @@ export const en = {
     features: [
       {
         title: "Video & image models",
-        body: "SeeDance 2.5, Magi-2 and Minimax H3 for motion. Seedream, NanoBanana and GPT Image 2 for stills.",
+        body: "SeeDance 2.5, Magi-2, Minimax H3, Agnes Video and HappyWan for motion. Seedream, NanoBanana, GPT Image 2, Agnes Image and HappyWan for stills.",
       },
       {
         title: "Infinite canvas",
@@ -375,7 +377,7 @@ export const zh: Dictionary = {
     tagline: "用 AI 生成电影级图片与视频",
   },
   common: {
-    brand: "Higgs Studio",
+    brand: APP_NAME,
     signIn: "登录",
     signUp: "注册",
     signOut: "退出登录",
@@ -439,11 +441,11 @@ export const zh: Dictionary = {
     heroTitle: "把灵感变成",
     heroHighlight: "电影级画面",
     heroSubtitle:
-      "一站式图片与视频创作台。使用 SeeDance、Magi、Minimax、Seedream、NanoBanana 与 GPT Image 生成，再在无限画布上自由编排。",
+      "一站式图片与视频创作台。使用 SeeDance、Magi、Minimax、Seedream、NanoBanana、GPT Image、Agnes 与 HappyWan 生成，再在无限画布上自由编排。",
     ctaPrimary: "免费开始创作",
     ctaSecondary: "浏览模型",
     stats: [
-      { value: "6", label: "前沿模型" },
+      { value: "10", label: "前沿模型" },
       { value: "120", label: "免费点数" },
       { value: "∞", label: "无限画布" },
     ],
@@ -452,7 +454,7 @@ export const zh: Dictionary = {
     features: [
       {
         title: "视频与图片模型",
-        body: "SeeDance 2.5、Magi-2、Minimax H3 负责动态影像；Seedream、NanoBanana、GPT Image 2 负责静态画面。",
+        body: "SeeDance 2.5、Magi-2、Minimax H3、Agnes Video 与 HappyWan 负责动态影像；Seedream、NanoBanana、GPT Image 2、Agnes Image 与 HappyWan 负责静态画面。",
       },
       {
         title: "无限画布",

@@ -18,7 +18,10 @@ function bool(key: string, fallback = false): boolean {
   return value === "true" || value === "1";
 }
 
+const appName = str("NEXT_PUBLIC_APP_NAME", "Higgs Studio");
+
 export const env = {
+  appName,
   appUrl: str("NEXT_PUBLIC_APP_URL", "http://localhost:3000"),
 
   databaseUrl: str("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/higgs"),
@@ -30,7 +33,7 @@ export const env = {
   googleClientSecret: str("GOOGLE_CLIENT_SECRET"),
 
   resendApiKey: str("RESEND_API_KEY"),
-  emailFrom: str("EMAIL_FROM", "Higgs Studio <onboarding@resend.dev>"),
+  emailFrom: str("EMAIL_FROM", `${appName} <onboarding@resend.dev>`),
 
   stripeSecretKey: str("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: str("STRIPE_WEBHOOK_SECRET"),
@@ -67,6 +70,18 @@ export const env = {
     baseUrl: str("AGNES_BASE_URL", "https://api.agnes-ai.cn/v1"),
     imageModelId: str("AGNES_IMAGE_MODEL_ID", "agnes-image-2.5-flash"),
     videoModelId: str("AGNES_VIDEO_MODEL_ID", "agnes-video-2.5-flash"),
+  },
+  // Alibaba Cloud DashScope (Model Studio) — Wan (通义万相) image + video.
+  // `HAPPYWAN_*` takes precedence; `DASHSCOPE_*` is accepted as a fallback so a
+  // standard DashScope key/base URL works without extra configuration.
+  happywan: {
+    apiKey: str("HAPPYWAN_API_KEY", str("DASHSCOPE_API_KEY")),
+    baseUrl: str(
+      "HAPPYWAN_BASE_URL",
+      str("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/api/v1"),
+    ),
+    imageModelId: str("HAPPYWAN_IMAGE_MODEL_ID", "wanx2.1-t2i-turbo"),
+    videoModelId: str("HAPPYWAN_VIDEO_MODEL_ID", "wan2.2-t2v-plus"),
   },
 
   /**
